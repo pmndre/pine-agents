@@ -55,4 +55,5 @@ Whenever a turn introduces or changes a durable rule (owner feedback, QA finding
 1. **Brand package (`@pmndre/brand` / `${BRAND_REPO}`)**: generic brand tokens, fonts, logos, cards, directions, looks, and sound stems (zero product-specific copy).
 2. **Shared skills (`https://github.com/abernier/dotagents`)**: generic skills (`device-reel`, `visual-ideation`) and cross-project principles.
 3. **Target repo (`${GITHUB_REPO}` on `${WATCH_BRANCH}`)**: `.agents/skills/pr-reel/`, `scripts/social-*.mjs`, and `scripts/changelog.mjs`.
-4. If a rule is strictly local to this workspace, update `TOOLS.md`, `MEMORY.md`, or the runbooks concisely and note why no upstream PR is needed.
+4. **Agent catalog (`pmndre/pine-agents`, synced via `catalog_sync`)**: reusable changes to `AGENTS.md`, `SOUL.md`, `TOOLS.md`, `pr-reels-runbook.md`, `release-social-runbook.md`, and `skills/pr-reel-orchestrator` (always templatized with `${...}` placeholders, zero secrets or personal paths).
+5. If a rule is strictly local to this instance (personal config, accounts, state), update `MEMORY.md` concisely and note why no upstream PR is needed.

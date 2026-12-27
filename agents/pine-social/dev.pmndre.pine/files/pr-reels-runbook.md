@@ -52,7 +52,7 @@ Run before inspecting PRs on every event arrival or `pr-reels-catchup` schedule:
    node "$WT/.agents/skills/pr-reel/scripts/preview-next-compilation.mjs" \
      --list-pending-upgrades \
      --meta "$PREVIEW_DIR/next-compilation.mp4.meta.json" \
-     --state "$STATE" --perf-db "$PERF_DB" \
+     --state "$STATE" --social-state "$SOCIAL_STATE" --perf-db "$PERF_DB" \
      --repo-dir "$WT" --ref "origin/${WATCH_BRANCH}"
    ```
    Dispatch on `nextAction` (only when `$UPGRADE_LOCK` and `$PREVIEW_LOCK` have no active PID):
@@ -102,6 +102,7 @@ Save `state.lastSha = NEW_SHA` and `state.updatedAt`, release `$LOCK`, then run 
 1. Refresh `$LOCK` (`runId: "reel-pr-<N>"`, `stage: "setup"`).
 2. Sync board `$BOARD`: find or create the task for `PR #<N>`, call `board_claim` once, and report macro steps in place via `board_progress` (`1/5 setup`, `2/5 capture`, `3/5 test-stills`, `4/5 render`, `5/5 publish`). Reserve `board_post(type: "note")` for blockers only.
 3. In `$WT`, run `git checkout --detach <commitSha>` and verify `node_modules` symlinks (`node_modules`, `desktop/node_modules`, `web/node_modules`, `mobile/node_modules`) point to `${REPO_DIR}/...` and `.agents/skills/device-reel` is available.
+   - **Never film already-fixed UI bugs**: before capture, check `git log --oneline <commitSha>..origin/${WATCH_BRANCH} -- desktop/ web/ mobile/` for later `fix(...)` commits touching the PR's screens or shared UI components (e.g. layout/border/theme polish). Temporarily apply those fix hunks onto `<commitSha>` before capture (or capture on `origin/${WATCH_BRANCH}` when no later `feat`/`refactor` alters the PR's demoed behavior), rebuild `desktop` if needed, then run `git checkout -- .` right after capture so `$WT` stays clean.
 4. Work inside `$WT/reel/pr-<N>-<short-slug>/` following `$WT/.agents/skills/pr-reel/SKILL.md` (and `references/{capture,qa-and-gallery,compilation}.md`) plus `~/.agents/skills/device-reel/SKILL.md` (without human confirmation gates).
 
 ### 3.1 Creative brief, variety gate, and release-locked art direction
@@ -215,9 +216,9 @@ Save `state.lastSha = NEW_SHA` and `state.updatedAt`, release `$LOCK`, then run 
 2. **Release completion trigger (hard gate)**: fetch tags and inspect unposted stable releases (`gh release list -R ${GITHUB_REPO} --exclude-drafts --exclude-pre-releases --limit 3` union `$SOCIAL_STATE.pendingReleases`). Only when all 5 hard-gate conditions from `$SOCIAL_RUNBOOK` pass (`lastSha` covers `<tag>`, locks clear, no `reel-pr-*` working for `<tag>`, board clear for `<tag>`, all `done` reels in `<tag>` at `quality === "max"`), delegate social publication once to `main` via `ask_conversation(name: "main", wait: false, ...)`.
 3. **Post-render priority chain** (mandatory after every run, including manual refilms):
    - **P1**: if `origin/${WATCH_BRANCH}` moved past `state.lastSha` or queued tasks remain, schedule 1-shot `pr-reels-catchup` (`in: "15s"`).
-   - **P2a (`compile-preview`)**: assemble fast `1080p30` rolling preview via `preview-next-compilation.mjs --allow-preview`, upload to R2, upsert `<!-- next-compilation-preview -->` in `01-next.md`, and schedule `pr-reels-catchup` (`in: "15s"`).
+   - **P2a (`compile-preview`)**: assemble fast `1080p30` rolling preview via `preview-next-compilation.mjs --allow-preview --social-state "$SOCIAL_STATE"`, upload to R2, upsert `<!-- next-compilation-preview -->` in `01-next.md`, and schedule `pr-reels-catchup` (`in: "15s"`).
    - **P2b (`upgrade-max`)**: schedule `pr-reels-catchup` (`in: "15s"`) to launch the next preemptible `1080p60` upgrade.
-   - **P3 (`compile-final`)**: when idle, all unreleased reels are `max`, and no release trigger fired, compile `1080p60` `next-compilation.mp4`, upload to R2, and upsert `01-next.md` (never post rolling previews to X/LinkedIn/YouTube).
+   - **P3 (`compile-final`)**: when idle, all unreleased reels are `max`, and no release trigger fired, compile `1080p60` `next-compilation.mp4` (`--social-state "$SOCIAL_STATE"`), upload to R2, and upsert `01-next.md` (never post rolling previews to X/LinkedIn/YouTube).
 4. **Notification discipline**:
    - Reply `NO_REPLY` if nothing was generated and zero failures occurred, OR if this run was an autonomous P2 max upgrade (with or without P3 refresh) with zero failures.
    - Otherwise (P1 preview ready, explicit owner request, or failure): copy preview MP4 and `sheet.jpg` into `$PREVIEW_DIR/pr-<N>/` and reply concisely (zero emoji) with PR link, quality tier, style, media links, embedded MP4 + contact sheet, 1-sentence English X draft, and 3D model credits (or exact blocker on failure).
