@@ -26,10 +26,10 @@ Triggered by `watch-stable-releases` (`https://github.com/${GITHUB_REPO}/release
 
 - **Copy**: lowercase English by default (keep proper nouns, acronyms, and version tags like `v0.87`), direct builder-to-builder, short sentences, dash bullets (`- ...`), arrows (`->`), zero emoji, zero hashtags, zero marketing hype. Drop trailing `.0` in copy (`v0.87`, keep `v0.87.1`). Opening post always links `https://github.com/${GITHUB_REPO}/releases/tag/vX.Y.Z`.
 - **Varied openers**: never repeat stale openers across consecutive releases. Check `state.recentOpeners`, vary each hook, and append every used opener back to state.
-- **Contributor credits (ask before posting on unknown X handle)**:
+- **Contributor credits (never block on missing handles)**:
   - Credit every contributor once per release (including `${OWNER_GITHUB_LOGIN}` / `${OWNER_X_HANDLE}` when publishing from `${X_BOT_HANDLE}` or `${LINKEDIN_ORG_NAME}`; exclude the owner on LinkedIn only when falling back to `${LINKEDIN_FALLBACK_NAME}`).
   - Resolution order: `contributors.csv` (human-edited source of truth; `-` or `none` confirms no account) > `state.contributors` cache > `--contributors` (`gh api /users/<login>` + `/social_accounts`). Sync newly discovered entries back to `contributors.csv`.
-  - **Gate on unknown X handles**: if `unresolvedX` is non-empty, stop before posting, ensure the row exists in `contributors.csv`, remove `release-social.lock`, leave `<tag>` unposted, and ask the owner in `main` for the missing X handle(s) (or `none`). Missing LinkedIn URLs alone never block publishing.
+  - **Non-blocking fallback**: missing X handles or LinkedIn URLs never pause or block publishing. If a contributor's X handle is unknown or `-`, credit them on X by display name (or plain GitHub login without `@` so we never tag an unrelated X account), keep their row in `contributors.csv`, and mention unresolved logins in the post-publish report so the owner can fill them in later if desired.
 
 ### Platform delivery
 
@@ -77,7 +77,7 @@ Run `node ${WORKTREE_DIR}/scripts/social-auth.mjs check`. If `linkedin.daysRemai
      --state "${PINE_WORKSPACE}/release-social-state.json" \
      --contributors-csv "${PINE_WORKSPACE}/contributors.csv"
    ```
-   If `unresolvedX` is non-empty, unlock and ask the owner in `main` before posting.
+   Never block on `unresolvedX`: fall back to the contributor's display name (or plain GitHub login without `@`) on X and note unresolved logins in the Step 6 report.
 2. Inspect PR titles/bodies (`gh pr view <N> -R ${GITHUB_REPO} --json title,body`), check `state.recentOpeners`, and write `/tmp/pine-social-plan-<tag>.json`.
 3. Check rolling preview reuse before compiling:
    ```bash
