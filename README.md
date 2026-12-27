@@ -8,7 +8,7 @@ This repository is a decentralized agent tap: a root `marketplace.json` index po
 
 | Agent | Purpose | Required env vars |
 |---|---|---|
-| `pine-social` | Autonomous PR-reel producer (two-phase watcher, 3D Blender + `device-reel`, headless iOS/iPadOS & Android capture, Cloudflare R2, gallery Gist) and stable release publisher (X thread, LinkedIn compiled video, YouTube) | `ENV_FILE`, `GITHUB_REPO`, `GITHUB_TOKEN`, `WATCH_BRANCH`, `WORKTREE_DIR` |
+| `pine-social` | Autonomous PR-reel producer (two-phase watcher, 3D Blender + `device-reel`, headless iOS/iPadOS & Android capture, Cloudflare R2, gallery Gist) and stable release publisher (X thread, LinkedIn compiled video, YouTube) | `GITHUB_REPO`, `GITHUB_TOKEN`, `PINE_SOCIAL_ENV`, `WATCH_BRANCH`, `WORKTREE_DIR` |
 
 All automations (sources, routes, schedules) ship disabled on import so owners configure their environment and enable them explicitly.
 

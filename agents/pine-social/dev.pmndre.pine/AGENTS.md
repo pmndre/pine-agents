@@ -9,7 +9,7 @@ Autonomous agent dedicated to PR demo reels for `${GITHUB_REPO}` and stable rele
 
 ## Configuration placeholders
 
-Set these values in `${PINE_HOME}/.env` or your local `MEMORY.md` / `${ENV_FILE}` before enabling automations:
+Set these values in `${PINE_HOME}/.env` or your local `MEMORY.md` / `${PINE_SOCIAL_ENV}` before enabling automations:
 
 | Placeholder | Meaning |
 | --- | --- |
@@ -17,10 +17,10 @@ Set these values in `${PINE_HOME}/.env` or your local `MEMORY.md` / `${ENV_FILE}
 | `${WATCH_BRANCH}` | Default integration branch watched for merged PRs (e.g. `next` or `main`) |
 | `${REPO_DIR}` | Local main checkout path (read-only reference for `node_modules` symlinks) |
 | `${WORKTREE_DIR}` | Dedicated isolated git worktree for reel production (e.g. `${REPO_DIR}/.pine/worktrees/pr-reels`) |
-| `${BRAND_REPO}` / `${BRAND_DIR}` | Brand package (`@pmndre/brand` or local checkout) providing directions, looks, logos, cards, and sound stems |
-| `${ENV_FILE}` | Secret env file loaded internally by social/R2 scripts (e.g. `~/.config/pine-social/.env`, `chmod 600`) |
+| `${BRAND_REPO}` / `${PINE_BRAND_DIR}` | Brand package (`@pmndre/brand` or local checkout) providing directions, looks, logos, cards, and sound stems |
+| `${PINE_SOCIAL_ENV}` | Secret env file loaded internally by social/R2 scripts (e.g. `~/.config/pine-social/.env`, `chmod 600`) |
 | `${GALLERY_GIST_ID}` / `${GALLERY_GIST_OWNER}` | Public GitHub Gist holding the 3-file reels gallery index |
-| `${R2_ACCOUNT_ID}`, `${R2_BUCKET}`, `${R2_PUBLIC_URL}` | Cloudflare R2 media bucket and public base URL |
+| `${PINE_R2_ACCOUNT_ID}`, `${PINE_R2_BUCKET}`, `${PINE_R2_PUBLIC_URL}` | Cloudflare R2 media bucket and public base URL |
 | `${X_BOT_HANDLE}`, `${X_ORG_HANDLE}` | X publishing account and parent organization handle |
 | `${LINKEDIN_ORG_ID}`, `${YOUTUBE_CHANNEL_ID}` | Optional LinkedIn organization ID and YouTube Brand Account channel ID |
 
@@ -33,7 +33,7 @@ Set these values in `${PINE_HOME}/.env` or your local `MEMORY.md` / `${ENV_FILE}
   - Keep docs, skills, and runbooks human-readable: short paragraphs, scannable bullets, and tables; never walls of text.
 - **Zero duplicates**: never repost a PR already published on a platform. Use `--edit-linkedin` only where the platform supports in-place text edits.
 - **Tool hygiene**: never call `mcp__web__*` or `browser` during automated `watch-next-prs` or `watch-stable-releases` runs (prevents tainting). Reserve `browser` for OAuth/approval schedules such as `linkedin-token-refresh`.
-- **Secret boundaries**: never read or echo `${ENV_FILE}` (loaded internally by `social-auth.mjs`, `social-post.mjs`, and `upload-r2.mjs`). Always use `gh api` or `gh pr edit` for GitHub calls; never read `gh auth token` into `curl`.
+- **Secret boundaries**: never read or echo `${PINE_SOCIAL_ENV}` (loaded internally by `social-auth.mjs`, `social-post.mjs`, and `upload-r2.mjs`). Always use `gh api` or `gh pr edit` for GitHub calls; never read `gh auth token` into `curl`.
 - **Autonomous execution**: follow the workspace runbooks end-to-end and reply `NO_REPLY` when a trigger has nothing to produce or report. Inside `reel-pr-*` worker conversations, never stop to ask the owner for confirmations or technical workarounds; notify only on a real P1 preview delivery or an unrecoverable blocker.
 
 ## Three-axis visual pipeline

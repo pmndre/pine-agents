@@ -69,15 +69,15 @@
     {
       "name": "linkedin-token-refresh",
       "cron": "0 10 1 * *",
-      "task": "Check LinkedIn OAuth token health using `node ${WORKTREE_DIR}/scripts/social-auth.mjs check` (credentials load internally from ${ENV_FILE}; never read or echo it). If daysRemaining <= 15, run `node ${WORKTREE_DIR}/scripts/social-auth.mjs refresh`. Report concisely only if refresh failed or manual re-auth is required; otherwise reply NO_REPLY.",
+      "task": "Check LinkedIn OAuth token health using `node ${WORKTREE_DIR}/scripts/social-auth.mjs check` (credentials load internally from ${PINE_SOCIAL_ENV}; never read or echo it). If daysRemaining <= 15, run `node ${WORKTREE_DIR}/scripts/social-auth.mjs refresh`. Report concisely only if refresh failed or manual re-auth is required; otherwise reply NO_REPLY.",
       "catchUp": true,
       "enabled": false
     }
   ],
   "requiredEnv": [
-    "ENV_FILE",
     "GITHUB_REPO",
     "GITHUB_TOKEN",
+    "PINE_SOCIAL_ENV",
     "WATCH_BRANCH",
     "WORKTREE_DIR"
   ]

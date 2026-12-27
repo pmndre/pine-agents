@@ -11,7 +11,7 @@
   "plugins": [
     {
       "name": "pine-social",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "Autonomous PR-reel production (3D Blender + device-reel + headless simulators/emulators + R2 + gallery Gist) and stable release social publisher (X, LinkedIn, YouTube).",
       "source": "./agents/pine-social",
       "tags": ["pine", "reels", "blender", "releases", "social", "automation"]

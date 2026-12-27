@@ -15,7 +15,7 @@ Portable setup and verification guide for running the `pine-social` autonomous P
 2. **`device-reel` skill and CLIs**:
    - Install from `https://github.com/abernier/dotagents` so `~/.agents/skills/device-reel/` (`lighting.json`, `cameras.json`, `reel.lighting.py`, `reel.camera.py`) and `~/.local/bin/reel-*` (`reel-render-shot`, `reel-assemble`, `reel-contact-sheet`) are available.
 3. **Brand pack**:
-   - Install `@pmndre/brand` (or configure `${BRAND_REPO}` / `${BRAND_DIR}`) providing art directions, looks, dynamic logos, card templates, and felt UI sound stems.
+   - Install `@pmndre/brand` (or configure `${BRAND_REPO}` / `${PINE_BRAND_DIR}`) providing art directions, looks, dynamic logos, card templates, and felt UI sound stems.
 4. **Target repository worktree**:
    - Create an isolated git worktree (`${WORKTREE_DIR}`) tracking `${WATCH_BRANCH}` so automated renders never dirty the main checkout (`${REPO_DIR}`).
    - Ensure the target repo provides `.agents/skills/pr-reel/`, `scripts/social-auth.mjs`, `scripts/social-post.mjs`, and `scripts/changelog.mjs`.
@@ -23,9 +23,9 @@ Portable setup and verification guide for running the `pine-social` autonomous P
    - Authenticate `gh` (`gh auth status`) and `wrangler` (`wrangler whoami`) for GitHub PR/Gist updates and Cloudflare R2 uploads.
    - Optional: `yt-dlp` for live public YouTube metadata/thumbnails, Xcode Simulator (`xcrun simctl`) on the latest iOS/iPadOS runtime, and Android Emulator (`emulator` / `adb`) on the latest Android API.
 
-## Environment template (`${ENV_FILE}`, `chmod 600`)
+## Environment template (`${PINE_SOCIAL_ENV}`, `chmod 600`)
 
-Never commit secrets or read `${ENV_FILE}` directly from agent prompts. Populate it locally so scripts load credentials internally:
+Never commit secrets or read `${PINE_SOCIAL_ENV}` directly from agent prompts. Populate it locally so scripts load credentials internally:
 
 ```dotenv
 # Repository and paths
@@ -33,12 +33,12 @@ GITHUB_REPO=owner/repo
 WATCH_BRANCH=next
 REPO_DIR=/path/to/repo
 WORKTREE_DIR=/path/to/repo/.pine/worktrees/pr-reels
-BRAND_DIR=/path/to/brand
+PINE_BRAND_DIR=/path/to/brand
 
 # Cloudflare R2 media hosting
-CLOUDFLARE_ACCOUNT_ID=${R2_ACCOUNT_ID}
-R2_BUCKET=${R2_BUCKET}
-R2_PUBLIC_URL=https://pub-<id>.r2.dev
+PINE_R2_ACCOUNT_ID=${PINE_R2_ACCOUNT_ID}
+PINE_R2_BUCKET=${PINE_R2_BUCKET}
+PINE_R2_PUBLIC_URL=https://pub-<id>.r2.dev
 R2_ACCESS_KEY_ID=${R2_ACCESS_KEY_ID}
 R2_SECRET_ACCESS_KEY=${R2_SECRET_ACCESS_KEY}
 
@@ -69,7 +69,7 @@ YOUTUBE_REFRESH_TOKEN=${YOUTUBE_REFRESH_TOKEN}
 
 All imported sources, routes, and schedules start disabled:
 
-1. Configure `ENV_FILE`, `GITHUB_REPO`, `GITHUB_TOKEN`, `WATCH_BRANCH`, and `WORKTREE_DIR` in Pine's `.env`.
+1. Configure `PINE_SOCIAL_ENV`, `GITHUB_REPO`, `GITHUB_TOKEN`, `WATCH_BRANCH`, and `WORKTREE_DIR` in Pine's `.env`.
 2. Verify `node ${WORKTREE_DIR}/scripts/social-auth.mjs check` and `wrangler r2 object --help`.
 3. Enable the lock-cleanup routes (`cleanup-pr-reels-lock-on-fail`, `cleanup-pr-reels-lock-on-start`) and the monthly `linkedin-token-refresh` schedule.
 4. Enable `watch-next-prs` (subscribe with `fresh: true` for Phase A fast triage) and `watch-stable-releases`.
