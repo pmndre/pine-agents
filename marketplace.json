@@ -1,0 +1,34 @@
+{
+  "name": "pine-agents",
+  "owner": {
+    "name": "Poimandre",
+    "url": "https://github.com/pmndre"
+  },
+  "metadata": {
+    "description": "Official Pine agent catalog: portable, secret-free Agent Plugins 1.1.0 bundles built for Pine workflows.",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "release-social",
+      "version": "1.0.0",
+      "description": "Generalized release and PR reel social publisher for software repositories.",
+      "source": "./agents/release-social",
+      "tags": ["pine", "releases", "social", "automation"]
+    },
+    {
+      "name": "pine-dev",
+      "version": "1.0.0",
+      "description": "Worktree-first coding agent for Pine-managed software repositories.",
+      "source": "./agents/pine-dev",
+      "tags": ["pine", "coding", "git", "worktrees"]
+    },
+    {
+      "name": "ops-hygiene",
+      "version": "1.0.0",
+      "description": "Reactive machine and daemon hygiene monitor for Pine hosts.",
+      "source": "./agents/ops-hygiene",
+      "tags": ["pine", "ops", "monitoring", "hygiene"]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "tools": [
+    "read",
+    "bash",
+    "edit",
+    "write",
+    "grep",
+    "find",
+    "ls"
+  ],
+  "color": "#2f6f9f",
+  "notify": true,
+  "thinking": "high",
+  "mode": "auto",
+  "sources": [],
+  "routes": [],
+  "schedules": [],
+  "requiredEnv": []
+}

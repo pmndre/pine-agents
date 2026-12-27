@@ -1,0 +1,24 @@
+{
+  "tools": [
+    "read",
+    "bash",
+    "grep",
+    "find",
+    "ls"
+  ],
+  "color": "#3b7a57",
+  "notify": true,
+  "thinking": "low",
+  "mode": "safe",
+  "sources": [],
+  "routes": [],
+  "schedules": [
+    {
+      "name": "daily-hygiene-audit",
+      "cron": "0 8 * * *",
+      "task": "Run the daemon-hygiene skill checklist across disk usage, background processes, log growth, and stale worktrees. Report only warnings or anomalies; reply NO_REPLY when everything is healthy.",
+      "catchUp": false
+    }
+  ],
+  "requiredEnv": []
+}

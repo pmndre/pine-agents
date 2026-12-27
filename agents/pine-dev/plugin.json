@@ -1,0 +1,17 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "pine-dev",
+  "version": "1.0.0",
+  "description": "Worktree-first coding agent for Pine-managed software repositories.",
+  "extensions": {
+    "dev.pmndre.pine": {
+      "schemaVersion": 1,
+      "template": "dev.pmndre.pine/agent-template.json",
+      "workspaceFiles": [
+        "dev.pmndre.pine/AGENTS.md",
+        "dev.pmndre.pine/SOUL.md",
+        "dev.pmndre.pine/TOOLS.md"
+      ]
+    }
+  }
+}
