@@ -18,7 +18,7 @@ Follow every step autonomously without asking the owner questions. See `TOOLS.md
   - Every shipped release also lives in its own permanent public Gist `<tag>.md`, managed by `$WT/.agents/skills/pr-reel/scripts/gallery-gist.mjs`.
 - Concurrency lock: `LOCK=${PINE_WORKSPACE}/pr-reels.lock`
 - Idle `1080p60` max-upgrade lock: `UPGRADE_LOCK=${PINE_WORKSPACE}/max-upgrade.lock` (preemptible lock for P2 upgrades; never blocks Phase A triage, preserves completed `1080p60` PNGs in `shots/<name>/graded/` for frame-exact resume).
-- Public media hosting: Cloudflare R2 bucket `${R2_BUCKET}` (account `${R2_ACCOUNT_ID}`, public base URL `${R2_PUBLIC_URL}`) via `$WT/.agents/skills/pr-reel/scripts/upload-r2.mjs` (`wrangler r2 object put --remote` for `< 290 MiB`, SigV4 S3 Multipart Upload for `>= 290 MiB` via `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` in `${ENV_FILE}`).
+- Public media hosting: Cloudflare R2 bucket `${PINE_R2_BUCKET}` (account `${PINE_R2_ACCOUNT_ID}`, public base URL `${PINE_R2_PUBLIC_URL}`) via `$WT/.agents/skills/pr-reel/scripts/upload-r2.mjs` (`wrangler r2 object put --remote` for `< 290 MiB`, SigV4 S3 Multipart Upload for `>= 290 MiB` via `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` in `${PINE_SOCIAL_ENV}`).
 - Rolling pre-release compilation preview: `PREVIEW_DIR=${PINE_WORKSPACE}/previews` (`next-compilation.mp4`, `.chapters.json`, `.meta.json`, `next-compilation-preview.gif`), separate preemptible lock `PREVIEW_LOCK=${PINE_WORKSPACE}/next-compilation.lock`. Uploaded to R2 under `compilations/next/<rev>/` and linked from `01-next.md`.
 - Shared tracking board: `BOARD=pr-reels` (`pine_board`, `scope: "agent"`). Supports persistent `board_claim` across `background: true` commands, in-place `board_progress`, and zero-token frame progress via stdout `PINE_PROGRESS <json>`.
 - Release social state and runbook: `SOCIAL_STATE=${PINE_WORKSPACE}/release-social-state.json`, `SOCIAL_RUNBOOK=${PINE_WORKSPACE}/release-social-runbook.md`.
@@ -110,7 +110,7 @@ Save `state.lastSha = NEW_SHA` and `state.updatedAt`, release `$LOCK`, then run 
 - **3D vs 2D, resolution, audio, pacing**:
   - Target ~2/3 3D (multi-pane desktop/device showcases) and ~1/3 crisp 2D (tight micro-interactions, tooltips, hovercards).
   - Render native **`1080p60`** (`1920x1080`, `60 fps`, Cycles 24-32 samples + adaptive `0.02` + GPU OIDN). Duration: `6-10 s` for single-beat demos, `11-13 s` for multi-step workflows. No end card on individual PR reels.
-  - **Audio (`--audio auto`)**: capture real app/TTS audio (`-16 LUFS`) and/or render UI SFX stems from `${BRAND_DIR}/sound/pine-sound.mjs` (`<= 850 Hz` LPF, `-22 dBFS` peak; never hand-roll ad-hoc SFX scripts or auto-gaining limiters). Mix as AAC 48 kHz stereo.
+  - **Audio (`--audio auto`)**: capture real app/TTS audio (`-16 LUFS`) and/or render UI SFX stems from `${PINE_BRAND_DIR}/sound/pine-sound.mjs` (`<= 850 Hz` LPF, `-22 dBFS` peak; never hand-roll ad-hoc SFX scripts or auto-gaining limiters). Mix as AAC 48 kHz stereo.
 - **Release-locked 3-axis homogeneity**: all reels targeting the same upcoming release share the exact same `direction`, `look`, `palette`, `surface`, `backdrop`, `lighting`, and `camera`:
   - **Art Direction and Look**: resolve via `$WT/.agents/skills/pr-reel/scripts/resolve-da.mjs` against `@pmndre/brand` (or `${BRAND_REPO}`). Default to canonical `--palette pmndre` and direction `swiss-flat` (looks `slate`, `paper`, `basalt`, `alabaster`). Run `--apply-brief`, `--render-wallpaper` (for desktop shots), and `eval "$(resolve-da.mjs ... --env)"`.
   - **Studio Lighting (`~/.agents/skills/device-reel/lighting.json`)**: 5 profiles (`layered-gradient-scrim`, `darkfield-rim-hero`, `swiss-industrial-tabletop`, `architectural-chiaroscuro`, `north-window-editorial`), cooldown 2 releases, validated against `look.lighting.allowedProfiles`. Always pass `side=None` and wire screen materials via `configure_screen_material`.
@@ -119,7 +119,7 @@ Save `state.lastSha = NEW_SHA` and `state.updatedAt`, release `$LOCK`, then run 
   - Rotate `device`, `brand`, `formFactor`, dark `theme`, and `cameraMove` per reel.
   - Start every release on **mobile** whenever the PR supports mobile/responsive UI, then balance `mobile -> tablet -> desktop` following `check-variety.mjs`'s `releaseDeviceMix.recommendedNext`.
   - **Banned hardware**: never use ultrawide monitors (`samsung-odyssey-oled-g9`, `dell-ultrasharp`) or outdated phones (`google-pixel-7-pro`).
-  - **Supported 11-device catalog**: `macbook-pro-16`, `lenovo-thinkpad-t14`, `dell-xps-laptop`, `apple-studio-display`, `apple-pro-display-xdr`, `iphone-17-pro`, `galaxy-s25-ultra`, `galaxy-z-fold-7`, `galaxy-z-flip-7`, `ipad-pro-13-m4`, `galaxy-tab-s8-ultra`.
+  - **Supported 12-device catalog**: `macbook-pro-16`, `lenovo-thinkpad-t14`, `dell-xps-laptop`, `apple-studio-display`, `apple-pro-display-xdr`, `iphone-17-pro`, `galaxy-s25-ultra`, `google-pixel-9-pro`, `galaxy-z-fold-7`, `galaxy-z-flip-7`, `ipad-pro-13-m4`, `galaxy-tab-s8-ultra`.
   - **Dark-theme priority**: prefer dark themes (`dracula`, `tokyo-night`, `catppuccin-mocha`, `nord`, `gruvbox-dark`, `rose-pine`, `kanagawa`, `one-dark`, `solarized-dark`); use light themes only when showcasing light-mode UI.
   - **UI-first tight framing**: active feature fills ~75-90% of the frame with 1 bezel edge/corner + a thin sliver (~8-12%) of OS chrome and studio wall anchored in frame. Never pull back to show the full chassis/desk, and never collapse to a frameless 2D crop.
 - **Mandatory gate command** (must exit `0` before capture/render):
@@ -169,7 +169,7 @@ Save `state.lastSha = NEW_SHA` and `state.updatedAt`, release `$LOCK`, then run 
     2. Render `1080p30` fast preview via `reel-render-shot --fresh --samples 16 --percent 100 --step 2` under `nice -n 10` (`background: true` + `PINE_PROGRESS`), assemble via `reel-assemble --step 2 --camera <slug>` + `reel-contact-sheet --step 2` + `< 5 MB` `preview.gif`.
     3. Run full post-render QA (`>= 2` frames + `sheet.jpg` + `ffprobe`), publish immediately to R2 + PR + `01-next.md` (`quality: "preview"`), and remove only draft PNGs (`shots/*/graded`, `shots/*/raw`, `sequence`, `test-stills`) while keeping `edit`, `shot.blend`, `cuts.json`, `brief.json`, `audio`, and `assets` ready for P2. *(2D `--stage edit` reels render directly at `1080p60` and mark `quality: "max"` immediately.)*
   - **Stage B2 -- P2 Idle `1080p60` max upgrade (`quality: "max"`, preemptible)**:
-    1. Check `pine_list(what: ["peers"])` for an online idle `reel-render@<peer>` node (`${PINE_WORKSPACE}/remote-render.lock` absent or stale `> 90 min`). If available, pack and stage via `pack-render-bundle.mjs --samples 32 --percent 100 --codec hevc --crf 8 --stage-r2 --expires 14400`, delegate to `reel-render@<peer>`, verify SHA-256 + `ffprobe` on completion, and clean temporary R2 job objects. Fall back locally if peer is offline/busy/failed.
+    1. Optional remote render peer: check `pine_list(what: ["peers"])` for an online idle `reel-render@<peer>` node (`${PINE_WORKSPACE}/remote-render.lock` absent or stale `> 90 min`). Delegate to `reel-render@<peer>` only when a remote render-packing helper is configured in your environment (verify SHA-256 + `ffprobe` on completion and clean temporary R2 job objects); otherwise render locally.
     2. Local fallback: record `$UPGRADE_LOCK` with worker PGID and run `reel-render-shot --samples 32 --percent 100` (omit `--fresh` to resume frame-by-frame if preempted by P1; on `SIGTERM`/exit `143`, keep rendered PNGs, remove `$UPGRADE_LOCK`, and reply `NO_REPLY`).
     3. Assemble `1080p60` MP4 (`hevc`, `yuv420p10le`, `bt709`), regenerate `preview.gif`, `poster.png`, `sheet.jpg`, verify QA + `ffprobe`, upload to R2, update PR `<!-- pr-reel -->` and `01-next.md` in place, mark `quality: "max"`, and clear locks.
   - **Rejection rules**: always perform real visual inspection (never pass on `ffprobe` stats alone). Reject glare/milky veil, whiteout wall, lifted blacks, leaked temp paths, clipped/mirrored text, duplicate OS icons, empty states, or fake cartoon OS chrome. Fall back to 2D (`--stage edit`) if 3D fails unrecoverably; if completely unrecoverable, do not edit the PR and record `status: "failed"`.
@@ -183,14 +183,14 @@ Save `state.lastSha = NEW_SHA` and `state.updatedAt`, release `$LOCK`, then run 
      --files "<slug>.mp4,preview.gif,poster.png,sheet.jpg"
    ```
    Assert every returned URL starts with `https://`.
-2. Update PR `<N>` via `gh pr edit <N> -R ${GITHUB_REPO} --body-file <tmp>` (or `gh api --method PATCH repos/${GITHUB_REPO}/pulls/<N>`), preserving all existing body content and inserting under `## Screenshots`:
+2. Update PR `<N>` via `gh pr edit <N> -R ${GITHUB_REPO} --body-file <tmp>` (or `gh api --method PATCH repos/${GITHUB_REPO}/pulls/<N>`), preserving all existing body content and inserting under `## Evidence`:
    ```markdown
    <!-- pr-reel -->
    [![<short English description> -- click to watch HD MP4](<gif-url>)](<mp4-url>)
    <!-- /pr-reel -->
    ```
 3. **Post-publish smoke check**: assert zero `undefined` URLs in PR body and `01-next.md`, and verify the Camo-proxied GIF returns HTTP 200 (`content-type: image/gif`).
-4. Update `01-next.md` and `00-README.md` in `$GALLERY_GIST_ID` atomically via `gallery-gist.mjs set-next-count --next-file /tmp/01-next.md`:
+4. Update `01-next.md` and `00-README.md` in `$GALLERY_GIST_ID` atomically via `gallery-gist.mjs set-next-count --gallery-gist "${GALLERY_GIST_ID}" --next-file /tmp/01-next.md`:
    - Linked heading: `## [PR #<N>](https://github.com/${GITHUB_REPO}/pull/<N>) -- <title>`
    - Clickable GIF -> HD MP4 embed immediately under the heading
    - Blockquote X draft (`-- X draft`, or social links once published)
@@ -206,7 +206,7 @@ Save `state.lastSha = NEW_SHA` and `state.updatedAt`, release `$LOCK`, then run 
 ### 3.6 Cleanup and state persistence
 
 - **After P1 (`preview`)**: delete draft `shots/*/graded`, `shots/*/raw`, `sequence`, `test-stills`; keep `shots/*/edit`, `shots/*/shot.blend`, `cuts.json`, `brief.json`, `audio`, `assets`.
-- **After P2 (`max`)**: keep `shots/*/graded/*.png` and scene sources on disk for fast re-encodes; prune published releases older than 2 days (or immediately if free space `< 50 GiB`) via `prune-reel-frames.mjs --retention-days 2 --min-free-gb 50`.
+- **After P2 (`max`)**: keep `shots/*/graded/*.png` and scene sources on disk for fast re-encodes; prune published releases older than 2 days (or immediately if free space `< 50 GiB`) via `node "$WT/.agents/skills/pr-reel/scripts/prune-reel-frames.mjs" --reel-root "$WT/reel" --pr-state "$STATE" --social-state "$SOCIAL_STATE" --retention-days 2 --min-free-gb 50`.
 - Persist full creative parameters (`direction`, `look`, `lighting`, `camera`, `palette`, `quality`, `cardTitle <= 32 chars`, `cardSubtitle <= 55 chars`, `files`, `release`, URLs, `reconciledThroughSha`) into `$STATE`, `$PERF_DB`, and `$LOG`.
 
 ## Step 4 -- Finish, release trigger, priority chain, and reply

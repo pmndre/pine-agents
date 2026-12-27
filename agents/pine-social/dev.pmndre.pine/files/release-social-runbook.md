@@ -5,7 +5,7 @@ Triggered by `watch-stable-releases` (`https://github.com/${GITHUB_REPO}/release
 ## Paths and placeholders
 
 - Tooling worktree: `${WORKTREE_DIR}` (never touch `${REPO_DIR}` main checkout)
-- Credentials: `${ENV_FILE}` (`chmod 600`, loaded internally by scripts; never read or echo)
+- Credentials: `${PINE_SOCIAL_ENV}` (`chmod 600`, loaded internally by scripts; never read or echo)
 - State: `${PINE_WORKSPACE}/release-social-state.json`
 - Contributor overrides: `${PINE_WORKSPACE}/contributors.csv`
 - Locks and queue: `${PINE_WORKSPACE}/release-social.lock`, `${PINE_WORKSPACE}/release-social-pending.queue`
@@ -104,13 +104,14 @@ Run `node ${WORKTREE_DIR}/scripts/social-auth.mjs check`. If `linkedin.daysRemai
 2. Move all PRs in `<tag>` out of `01-next.md` into `/tmp/gallery-<tag>.md` (updating blockquote citations from `-- X draft` to social links) and strip the rolling preview block from `/tmp/gallery-01-next.md`. Sync the 3-file index Gist (`${GALLERY_GIST_ID}`) and permanent per-release Gist via:
    ```bash
    node "${WORKTREE_DIR}/.agents/skills/pr-reel/scripts/gallery-gist.mjs" publish-release \
+     --gallery-gist "${GALLERY_GIST_ID}" \
      --tag <tag> --file "/tmp/gallery-<tag>.md" --reels <N> --date <YYYY-MM-DD> \
      --direction <da/look> --social "<social-md>" \
      --next-file "/tmp/gallery-01-next.md" \
      --state "${PINE_WORKSPACE}/release-social-state.json" --recent 10
    ```
 3. Persist the used opener into `state.recentOpeners`, remove `<tag>` from `state.pendingReleases`, remove temp `/tmp/pine-social-*`, `/tmp/gallery-*`, and stale `previews/next-compilation.*`.
-4. Run `prune-reel-frames.mjs --retention-days 2 --min-free-gb 50` and remove `release-social.lock`.
+4. Run `node "${WORKTREE_DIR}/.agents/skills/pr-reel/scripts/prune-reel-frames.mjs" --reel-root "${WORKTREE_DIR}/reel" --pr-state "${PINE_WORKSPACE}/pr-reels-state.json" --social-state "${PINE_WORKSPACE}/release-social-state.json" --retention-days 2 --min-free-gb 50` and remove `release-social.lock`.
 5. If `release-social-pending.queue` or `state.pendingReleases` still holds another stable tag, loop back to Step 1 for the oldest remaining tag.
 
 ### 6. Report
