@@ -1,0 +1,71 @@
+name: Publish plugin bundles
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "marketplace.json"
+      - "agents/**"
+      - ".well-known/ai-catalog.json"
+      - ".github/workflows/release-bundles.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-plugin-bundles
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate catalog and AI Catalog manifest
+        run: node scripts/validate.mjs
+
+      - name: Package .pine-agent.zip archives
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const { execFileSync } = require("node:child_process");
+            const marketplace = JSON.parse(fs.readFileSync("marketplace.json", "utf8"));
+            for (const plugin of marketplace.plugins) {
+              const bundleDir = path.resolve(plugin.source);
+              const manifest = JSON.parse(fs.readFileSync(path.join(bundleDir, "plugin.json"), "utf8"));
+              const name = plugin.name;
+              const version = manifest.version || plugin.version;
+              const outZip = path.resolve("dist", `${name}-${version}.pine-agent.zip`);
+              const parentDir = path.dirname(bundleDir);
+              const folderName = path.basename(bundleDir);
+              execFileSync("zip", ["-r", "-X", outZip, folderName, "-x", "*.DS_Store", "*/.git/*"], {
+                cwd: parentDir,
+                stdio: "inherit",
+              });
+            }
+          '
+          ls -la dist
+
+      - name: Publish GitHub Release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(node -e 'console.log(JSON.parse(require("node:fs").readFileSync("marketplace.json","utf8")).metadata.version)')"
+          TAG="catalog-v${VERSION}"
+          TITLE="Pine Agents Catalog v${VERSION}"
+          NOTES="Automated Agent Plugins 1.1.0 archives matching \`.well-known/ai-catalog.json\` (ARD v1.0 / AI Catalog v0.9)."
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/*.pine-agent.zip --clobber
+          else
+            gh release create "${TAG}" dist/*.pine-agent.zip --title "${TITLE}" --notes "${NOTES}" --latest
+          fi

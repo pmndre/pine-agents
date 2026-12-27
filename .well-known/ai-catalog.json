@@ -1,0 +1,25 @@
+{
+  "specVersion": "0.9",
+  "host": "pmndre.dev",
+  "entries": [
+    {
+      "identifier": "urn:air:pmndre.dev:pine-social:plugin",
+      "displayName": "pine-social",
+      "type": "application/agent-plugins+zip",
+      "url": "https://github.com/pmndre/pine-agents/releases/latest/download/pine-social-1.0.1.pine-agent.zip",
+      "version": "1.0.1",
+      "description": "Autonomous PR-reel production (3D Blender + device-reel + headless simulators/emulators + R2 + gallery Gist) and stable release social publisher (X, LinkedIn, YouTube).",
+      "capabilities": [
+        "pr-reel-orchestrator"
+      ],
+      "tags": [
+        "pine",
+        "reels",
+        "blender",
+        "releases",
+        "social",
+        "automation"
+      ]
+    }
+  ]
+}

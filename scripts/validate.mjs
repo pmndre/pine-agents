@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ARD_CATALOG_REL, buildAiCatalogDocument, serializeAiCatalogDocument } from "./export-ard.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -680,6 +681,20 @@ function main() {
   }
 
   const filesScanned = scanRepoForSecrets();
+
+  // Validate static ARD v1.0 / AI Catalog v0.9 manifest parity with marketplace.json.
+  if (marketplace && isPlainObject(marketplace) && validatedPlugins.length > 0) {
+    const ardPath = path.join(REPO_ROOT, ARD_CATALOG_REL);
+    const ardDoc = readJsonFile(ardPath, ARD_CATALOG_REL);
+    if (ardDoc) {
+      const expected = buildAiCatalogDocument(REPO_ROOT);
+      const actualSerialized = fs.readFileSync(ardPath, "utf8");
+      const expectedSerialized = serializeAiCatalogDocument(expected);
+      if (actualSerialized !== expectedSerialized) {
+        fail(`${ARD_CATALOG_REL}: out of sync with marketplace.json (run "node scripts/export-ard.mjs")`);
+      }
+    }
+  }
 
   if (errors.length > 0) {
     console.error(`Validation failed with ${errors.length} error(s):`);

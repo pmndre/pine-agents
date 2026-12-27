@@ -39,6 +39,16 @@ git clone https://github.com/pmndre/pine-agents
 # ./pine-agents/agents/pine-social
 ```
 
+### With ARD v1.0 / AI Catalog v0.9 clients
+
+A static [Agentic Resource Discovery (ARD)](https://agenticresourcediscovery.org/) / AI Catalog v0.9 manifest is published at [`.well-known/ai-catalog.json`](./.well-known/ai-catalog.json) with `application/agent-plugins+zip` entries backed by GitHub Release assets:
+
+```text
+https://raw.githubusercontent.com/pmndre/pine-agents/main/.well-known/ai-catalog.json
+```
+
+In Pine, you can also add it directly as an ARD source (`Settings > Agents > Catalogs` or `pine catalog add --ard <url>`).
+
 ### With other Agent Plugins clients
 
 Every directory under `agents/<name>/` is a standalone Agent Plugins 1.1.0 package containing:
@@ -58,7 +68,8 @@ Any Git repository can serve as a decentralized Pine catalog:
 1. Fork this repository or create a new repo with a root `marketplace.json` and an `agents/` directory.
 2. Add one subdirectory per agent under `agents/<name>/` with `plugin.json`, optional `skills/` or `mcp.json`, and `dev.pmndre.pine/`.
 3. Reference secrets exclusively via `${VAR}` placeholders and list every variable name referenced in `dev.pmndre.pine/agent-template.json` under `requiredEnv`. Never commit `.env`, `USER.md`, `MEMORY.md`, or literal credentials.
-4. Keep `scripts/validate.mjs` and `.github/workflows/validate.yml` enabled so every pull request is checked automatically.
+4. Regenerate `.well-known/ai-catalog.json` with `node scripts/export-ard.mjs` whenever `marketplace.json`, skills, or versions change.
+5. Keep `scripts/validate.mjs` and `.github/workflows/validate.yml` enabled so every pull request is checked automatically.
 
 ## Validation
 
@@ -68,7 +79,7 @@ Requires Node.js >= 22 with zero external dependencies:
 node scripts/validate.mjs
 ```
 
-The validator checks `marketplace.json`, path and symlink confinement, Agent Plugins 1.0.0/1.1.0 manifests, `dev.pmndre.pine/agent-template.json`, skill frontmatter, forbidden private files, and secret patterns across all text files in the repository.
+The validator checks `marketplace.json`, `.well-known/ai-catalog.json` parity, path and symlink confinement, Agent Plugins 1.0.0/1.1.0 manifests, `dev.pmndre.pine/agent-template.json`, skill frontmatter, forbidden private files, and secret patterns across all text files in the repository.
 
 ## License
 
