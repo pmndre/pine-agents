@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
-  "name": "ops-hygiene",
+  "name": "pine-social",
   "version": "1.0.0",
-  "description": "Reactive machine and daemon hygiene monitor for Pine hosts.",
+  "description": "Autonomous PR-reel production (3D Blender + device-reel + headless simulators/emulators + R2 + gallery Gist) and stable release social publisher (X, LinkedIn, YouTube).",
   "extensions": {
     "dev.pmndre.pine": {
       "schemaVersion": 1,
@@ -11,6 +11,10 @@
         "dev.pmndre.pine/AGENTS.md",
         "dev.pmndre.pine/SOUL.md",
         "dev.pmndre.pine/TOOLS.md"
+      ],
+      "includedFiles": [
+        "dev.pmndre.pine/files/pr-reels-runbook.md",
+        "dev.pmndre.pine/files/release-social-runbook.md"
       ]
     }
   }

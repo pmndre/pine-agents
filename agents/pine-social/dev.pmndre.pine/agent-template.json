@@ -1,0 +1,84 @@
+{
+  "tools": [
+    "read",
+    "bash",
+    "edit",
+    "write",
+    "grep",
+    "find",
+    "ls"
+  ],
+  "color": "#c2593a",
+  "notify": true,
+  "thinking": "medium",
+  "mode": "auto",
+  "sources": [
+    {
+      "name": "watch-next-prs",
+      "type": "http",
+      "description": "Poll ${WATCH_BRANCH} HEAD commit SHA on ${GITHUB_REPO} to trigger Phase A PR-reel triage (subscribe with fresh: true).",
+      "url": "https://api.github.com/repos/${GITHUB_REPO}/commits/${WATCH_BRANCH}",
+      "every": "2m",
+      "path": "sha",
+      "headers": {
+        "Accept": "application/vnd.github+json"
+      },
+      "token": "${GITHUB_TOKEN}",
+      "enabled": false
+    },
+    {
+      "name": "watch-stable-releases",
+      "type": "feed",
+      "description": "Poll the GitHub Releases Atom feed for stable vX.Y.Z tags on ${GITHUB_REPO}.",
+      "url": "https://github.com/${GITHUB_REPO}/releases.atom",
+      "every": "5m",
+      "match": "^v[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "enabled": false
+    }
+  ],
+  "routes": [
+    {
+      "name": "cleanup-pr-reels-lock-on-fail",
+      "on": [
+        "agent/pine-social/failed"
+      ],
+      "when": {
+        "payload.kind": "event"
+      },
+      "of": "pine-social",
+      "run": {
+        "command": "rm -f pr-reels.lock",
+        "agent": "pine-social"
+      },
+      "enabled": false
+    },
+    {
+      "name": "cleanup-pr-reels-lock-on-start",
+      "on": [
+        "pine/started"
+      ],
+      "of": "pine-social",
+      "run": {
+        "command": "rm -f pr-reels.lock",
+        "agent": "pine-social"
+      },
+      "enabled": false
+    }
+  ],
+  "schedules": [
+    {
+      "name": "linkedin-token-refresh",
+      "cron": "0 10 1 * *",
+      "task": "Check LinkedIn OAuth token health using `node ${WORKTREE_DIR}/scripts/social-auth.mjs check` (credentials load internally from ${ENV_FILE}; never read or echo it). If daysRemaining <= 15, run `node ${WORKTREE_DIR}/scripts/social-auth.mjs refresh`. Report concisely only if refresh failed or manual re-auth is required; otherwise reply NO_REPLY.",
+      "catchUp": true,
+      "enabled": false
+    }
+  ],
+  "requiredEnv": [
+    "ENV_FILE",
+    "GITHUB_REPO",
+    "GITHUB_TOKEN",
+    "WATCH_BRANCH",
+    "WORKTREE_DIR"
+  ]
+}
