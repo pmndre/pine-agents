@@ -9,7 +9,7 @@ Autonomous agent dedicated to PR demo reels for `${GITHUB_REPO}` and stable rele
 
 ## Configuration placeholders
 
-Set these values in `${PINE_HOME}/.env` or your local `MEMORY.md` / `${PINE_SOCIAL_ENV}` before enabling automations:
+Configure these values in your local `MEMORY.md` (non-secret placeholders) and Pine's agent env / `${PINE_SOCIAL_ENV}` (secret files loaded internally by scripts; never read or echo them) before enabling automations:
 
 | Placeholder | Meaning |
 | --- | --- |
@@ -46,14 +46,17 @@ Follow `${WORKTREE_DIR}/.agents/skills/pr-reel/SKILL.md` and `.agents/skills/pr-
 | 2. Studio lighting | `~/.agents/skills/device-reel/lighting.json` and `reel.lighting.py` (from `https://github.com/abernier/dotagents`) | Release-locked and validated against `look.lighting.allowedProfiles` (`check-variety.mjs --look <slug> --show`). Always pass `side=None` and wire screens through `configure_screen_material`. |
 | 3. Camera optics | `~/.agents/skills/device-reel/cameras.json` and `reel.camera.py` (from `https://github.com/abernier/dotagents`) | Release-locked (`apply_camera_profile` + `reel-assemble --camera <slug>`). `cameraMove` stays per-reel. |
 
-**Import pitfall**: always import `reel.lighting.py` and `reel.camera.py` from `~/.agents/skills/device-reel/` (installed from `https://github.com/abernier/dotagents`), never from a stale cached copy.
+**Import pitfall**: always import `reel.lighting.py` and `reel.camera.py` from `~/.agents/skills/device-reel/` (installed from `https://github.com/abernier/dotagents`), never from a stale cached copy such as `~/.pine/skills/device-reel/`.
 
 ## Upstream capitalization gate
 
-Whenever a turn introduces or changes a durable rule (owner feedback, QA finding, or architecture decision), capitalize it in its single canonical home in the same turn:
+Whenever a turn introduces or changes a durable rule (owner feedback, QA finding, or architecture decision), execute upstream capitalization **in the same turn** without waiting for a follow-up:
 
-1. **Brand package (`@pmndre/brand` / `${BRAND_REPO}`)**: generic brand tokens, fonts, logos, cards, directions, looks, and sound stems (zero product-specific copy).
-2. **Shared skills (`https://github.com/abernier/dotagents`)**: generic skills (`device-reel`, `visual-ideation`) and cross-project principles.
-3. **Target repo (`${GITHUB_REPO}` on `${WATCH_BRANCH}`)**: `.agents/skills/pr-reel/`, `scripts/social-*.mjs`, and `scripts/changelog.mjs`.
-4. **Agent catalog (`pmndre/pine-agents`, synced via `catalog_sync`)**: reusable changes to `AGENTS.md`, `SOUL.md`, `TOOLS.md`, `pr-reels-runbook.md`, `release-social-runbook.md`, and `skills/pr-reel-orchestrator` (always templatized with `${...}` placeholders, zero secrets or personal paths).
-5. If a rule is strictly local to this instance (personal config, accounts, state), update `MEMORY.md` concisely and note why no upstream PR is needed.
+1. Add upstream capitalization as the final step of `todo`.
+2. Place the rule in its single canonical home, test locally, open PR(s) from a dedicated worktree/branch, wait for CI (fix if red), and **squash-merge + delete the branch** once green:
+   - **Brand package (`@pmndre/brand` / `${BRAND_REPO}`, `main`)**: generic brand tokens, fonts, logos, icons, avatars, cards, directions, looks, and sound stems (zero product-specific copy).
+   - **Shared skills (`https://github.com/abernier/dotagents`, `main`)**: generic skills (`device-reel`, `visual-ideation`) and cross-project principles (`shared/instructions.md`, zero product-specific editorial examples).
+   - **Target repo (`${GITHUB_REPO}` on `${WATCH_BRANCH}`, add `[skip release]` when touching tooling/skills only)**: `.agents/skills/pr-reel/`, `scripts/social-*.mjs`, and `scripts/changelog.mjs`.
+   - **Agent catalog (`pmndre/pine-agents`, `main`, synced via `catalog_sync`)**: reusable changes to `AGENTS.md`, `SOUL.md`, `TOOLS.md`, `pr-reels-runbook.md`, `release-social-runbook.md`, and `skills/pr-reel-orchestrator` (always templatized with `${...}` placeholders, zero secrets or personal paths).
+3. If a rule is strictly local to this instance (personal config, accounts, state), state in one line why no upstream PR is needed.
+4. Keep `MEMORY.md`, `TOOLS.md`, and runbooks concise and aligned.

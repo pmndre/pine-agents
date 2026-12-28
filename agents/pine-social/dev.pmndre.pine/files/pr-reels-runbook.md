@@ -26,7 +26,7 @@ Follow every step autonomously without asking the owner questions. See `TOOLS.md
 ## Invariants
 
 - **Full-auto**: never call `question`; skip human confirmation gates in `pr-reel`/`device-reel` and enforce the two-stage QA gate below instead.
-- **Untainted and safe**: never call `mcp__web__*` or `browser`; never run `git reset --hard`, `git clean -f`, `git push --force`, or `sudo`; stay strictly inside `$WT` (never touch `${REPO_DIR}` or other worktrees); never read or write outside your workspace and `$WT`.
+- **Untainted and safe**: never call `mcp__web__*` or `browser`; never run `git reset --hard`, `git clean -f`, `git push --force`, or `sudo`; stay strictly inside `$WT` (never touch `${REPO_DIR}` or other worktrees); never read or write inside `~/.pine/` outside your workspace.
 - **Zero focus steal**: launch Chrome for Testing via `spawn()` with `--headless=new --use-mock-keychain --password-store=basic --user-data-dir=<tmp> --remote-debugging-port=<port>` (never visible windows, `bringToFront()`, or owner Chrome profile; kill right after capture). Run Blender and `ffmpeg` under `nice -n 10`.
 - **No auto-post on X during PR triage**: produce a 1-sentence English X draft only (live social posts happen exclusively via `$SOCIAL_RUNBOOK` on stable releases). Zero emoji everywhere.
 
@@ -57,7 +57,7 @@ Run before inspecting PRs on every event arrival or `pr-reels-catchup` schedule:
    ```
    Dispatch on `nextAction` (only when `$UPGRADE_LOCK` and `$PREVIEW_LOCK` have no active PID):
    - **`compile-preview` (P2a)** or **`compile-final` (P3)**: release `$LOCK` first. If inside `_t*`, delegate to `main` via `ask_conversation(name: "main", wait: false, ...)` and reply `NO_REPLY`. If already in `main`, run the compilation (`background: true`, `nice -n 10`), upload to R2, upsert `01-next.md`, schedule `pr-reels-catchup` (`in: "15s"`) if `pendingMaxUpgradePrs.length > 0`, and reply `NO_REPLY`.
-   - **`upgrade-max` (P2b)**: pick the first pending PR `<M>` (prioritizing PRs belonging to `$SOCIAL_STATE.pendingReleases`), update `$LOCK` (`stage: "upgrading-max"`), delegate to `reel-pr-<M>` via `ask_conversation` / `start_conversation` (`wait: false`) to run Stage B2, and reply `NO_REPLY`.
+   - **`upgrade-max` (P2b)**: pick the first pending PR `<M>` (prioritizing PRs belonging to `$SOCIAL_STATE.pendingReleases`), update `$LOCK` (`runId: "reel-pr-<M>"`, `pr: <M>`, `stage: "upgrading-max"`), delegate to `reel-pr-<M>` via `ask_conversation` / `start_conversation` (`wait: false`) to run Stage B2, and reply `NO_REPLY`.
    - **`idle`**: remove `$LOCK` and reply `NO_REPLY`.
 4. Collect newly merged commits chronologically (`git log --first-parent --reverse --format="%H %s" "$LAST_SHA..$NEW_SHA"`), deduplicate, and skip PRs already in `state.processedPrs`.
 5. Identify active unreleased reels for the upcoming release only: find `LATEST_TAG` (`git tag -l 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1`) and collect every PR `<A>` in `LATEST_TAG..$NEW_SHA` with `state.processedPrs[A].status === "done"`. Strict boundary: never touch, refilm, or retire any PR already included in a past stable tag.
@@ -66,7 +66,7 @@ Run before inspecting PRs on every event arrival or `pr-reels-catchup` schedule:
 
 Fetch metadata for the unprocessed batch (`gh pr view <B> -R ${GITHUB_REPO} --json number,title,body,author,url,mergedAt,files,labels,mergeCommit,baseRefName,headRefName`) and look ahead across the batch:
 
-- **Stacked PRs**: pipe the batch into `node $WT/.agents/skills/pr-reel/scripts/group-stacked-prs.mjs`. Chains where `pr[i+1].baseRefName === pr[i].headRefName` (unless marked `<!-- pr-reel-standalone -->`) collapse into one group evaluated on the union of titles, bodies, files, and markers. Mark lower PRs `skipped` (`reason: "stacked -> #<top>"`) and film one unified reel on `<top>`'s commit.
+- **Stacked PRs**: pipe the batch into `node $WT/.agents/skills/pr-reel/scripts/group-stacked-prs.mjs`. Chains where `pr[i+1].baseRefName === pr[i].headRefName` (unless marked `<!-- pr-reel-standalone -->`) collapse into one group evaluated on the union of titles, bodies, files, and markers. If the chain is ineligible, mark **all** PRs in it `skipped`; if eligible, mark lower PRs `skipped` (`reason: "stacked -> #<top>"`), pass `combinedPrs` + union `files` to `reel-pr-<top>` (persist both in `$STATE` and add a `Stack` row in `01-next.md`), and film one unified reel on `<top>`'s commit. Progressive merges across separate batches are reconciled via Step 3a (`refilm`/`retire`).
 - **Same-batch supersede/revert**: skip `#A` as `retired` if `#B` later in the same batch reverts or replaces it; film `#A` directly at `#B`'s commit if `#B` is a follow-up UI tweak.
 
 For each resulting group `(commitSha, prNumber = B, files)` in chronological order:
@@ -77,10 +77,11 @@ Run for every PR `#B` (including `fix`, `revert`, `refactor`, and `<!-- pr-reel-
 
 - **`none`**: unrelated code or no visible change to `#A`'s reel -> continue.
 - **`retire`**: `#B` reverts, removes, or contradicts `#A`'s feature so showing `#A` would be false or redundant. Execute immediately in Phase A (`< 10 s`):
-  1. Edit PR `#A`'s body via `gh pr edit` or `gh api --method PATCH repos/${GITHUB_REPO}/pulls/<A>` (never `gh auth token` + `curl`): remove `<!-- pr-reel --> ... <!-- /pr-reel -->` and insert `<!-- pr-reel-retired: #<B> (<short reason>) -->`.
-  2. Remove `#A` from `01-next.md` in `$GALLERY_GIST_ID`, refresh its TOC, and update `00-README.md`'s count atomically.
-  3. Mark `state.processedPrs[A]` and `$PERF_DB.reels` as `status: "retired"`, remove `#A` from `state.recentStyles`, and append a 1-line note to `$LOG`.
-- **`refilm`**: `#A` still ships, but `#B` visibly changed its UI, copy, layout, or behavior. Preempt `$PREVIEW_LOCK` and `$UPGRADE_LOCK`, batch all commits in `$LAST_SHA..$NEW_SHA` touching `#A` into one refilm at `targetSha`, update `$LOCK` (`refilm: true`, `refilmTriggerPr: targetPr`, `stage: "delegated"`), delegate to `reel-pr-<A>` (passing `--ignore-pr <A>` to `check-variety.mjs`), and reply `NO_REPLY`.
+  1. Edit PR `#A`'s body via `gh pr edit` or `gh api --method PATCH repos/${GITHUB_REPO}/pulls/<A>` (never `gh auth token` + `curl`), preserving all other body text and manual screenshots: remove `<!-- pr-reel --> ... <!-- /pr-reel -->` and insert `<!-- pr-reel-retired: #<B> (<short reason>) -->`.
+  2. Remove `#A` from `01-next.md` in `$GALLERY_GIST_ID` (falling back to `_No unreleased PR reels yet._` if empty), refresh its TOC, and update `00-README.md`'s count atomically.
+  3. Mark `state.processedPrs[A]` and `$PERF_DB.reels` as `status: "retired"` (with `retiredAt`, `retiredBy: B`, `retiredReason`), remove `#A` from `state.recentStyles`, append a 1-line note to `$LOG`, and record `retiredNotes` so the retirement notice is reported either by the delegated `reel-pr-<B>` or in Step 3c.
+- **`refilm`**: `#A` still ships, but `#B` visibly changed its UI, copy, layout, or behavior. Preempt `$PREVIEW_LOCK` and `$UPGRADE_LOCK`, batch all commits in `$LAST_SHA..$NEW_SHA` touching `#A` into one refilm at `targetSha`, update `$LOCK` (`runId: "reel-pr-<A>"`, `pr: A`, `commitSha: targetSha`, `refilm: true`, `refilmTriggerPr: targetPr`, `stage: "delegated"`), delegate to `reel-pr-<A>` (passing `--ignore-pr <A>` to `check-variety.mjs`), and reply `NO_REPLY`.
+  - Inside `reel-pr-<A>`: keep the release's locked backdrop/palette, replace `<!-- pr-reel -->` URLs in PR `#A`, append `v2+` in `01-next.md`'s `<details><summary>Versions & review round-trips (N versions)</summary>` citing `Refilmed at #<targetPr> (<reason>)`, persist `reconciledThroughSha = targetSha` and `refilmedBy = targetPr` on `state.processedPrs[A]`, and settle `#targetPr`: if `#targetPr` is a follow-up-only fix, mark `state.processedPrs[targetPr]` as `skipped` (`reason: "follow-up to #<A> (refilmed #<A> at #<targetPr>)"`) and advance `state.lastSha = targetSha`; if `#targetPr` also introduces its own separate demonstrable feature, leave it pending and schedule `pr-reels-catchup` (`in: "15s"`).
 
 #### Step 3b -- Eligibility triage for `#B`
 
@@ -95,13 +96,13 @@ Run for every PR `#B` (including `fix`, `revert`, `refactor`, and `<!-- pr-reel-
 
 #### Step 3c -- When all commits in the batch were skipped
 
-Save `state.lastSha = NEW_SHA` and `state.updatedAt`, release `$LOCK`, then run the **pending stable release completion check**: if any unposted stable GitHub Release `<tag>` passes all 5 hard-gate conditions from `$SOCIAL_RUNBOOK`, delegate social publication once to `main`. Otherwise clear stale `<!-- next-compilation-preview -->` if 0 unreleased reels remain, run the Step 2 idle dispatch (`compile-preview` / `upgrade-max` / `compile-final`), and reply concisely only if an unreleased reel was retired (else `NO_REPLY`).
+Save `state.lastSha = NEW_SHA` and `state.updatedAt`, release `$LOCK`, then run the **pending stable release completion check**: if any unposted stable GitHub Release `<tag>` passes all 5 hard-gate conditions from `$SOCIAL_RUNBOOK`, delegate social publication once to `main`. Otherwise if 0 unreleased reels remain, cancel `$PREVIEW_LOCK` (`preview-next-compilation.mjs --cancel --lock "$PREVIEW_LOCK"`) and strip stale `<!-- next-compilation-preview -->`, run the Step 2 idle dispatch (`compile-preview` / `upgrade-max` / `compile-final`), and reply concisely only if an unreleased reel was retired (else `NO_REPLY`).
 
 ## Phase B -- Produce, verify, and publish one reel (inside `reel-pr-<N>`)
 
 1. Refresh `$LOCK` (`runId: "reel-pr-<N>"`, `stage: "setup"`).
 2. Sync board `$BOARD`: find or create the task for `PR #<N>`, call `board_claim` once, and report macro steps in place via `board_progress` (`1/5 setup`, `2/5 capture`, `3/5 test-stills`, `4/5 render`, `5/5 publish`). Reserve `board_post(type: "note")` for blockers only.
-3. In `$WT`, run `git checkout --detach <commitSha>` and verify `node_modules` symlinks (`node_modules`, `desktop/node_modules`, `web/node_modules`, `mobile/node_modules`) point to `${REPO_DIR}/...` and `.agents/skills/device-reel` is available.
+3. In `$WT`, run `git checkout --detach <commitSha>` and verify `node_modules` symlinks (`node_modules`, `desktop/node_modules`, `web/node_modules`, `mobile/node_modules`) point to `${REPO_DIR}/...` and `.agents/skills/device-reel` is available (if missing, run `npx --yes skills install --frozen-lockfile -a universal -a claude-code`).
    - **Never film already-fixed UI bugs**: before capture, check `git log --oneline <commitSha>..origin/${WATCH_BRANCH} -- desktop/ web/ mobile/` for later `fix(...)` commits touching the PR's screens or shared UI components (e.g. layout/border/theme polish). Temporarily apply those fix hunks onto `<commitSha>` before capture (or capture on `origin/${WATCH_BRANCH}` when no later `feat`/`refactor` alters the PR's demoed behavior), rebuild `desktop` if needed, then run `git checkout -- .` right after capture so `$WT` stays clean.
 4. Work inside `$WT/reel/pr-<N>-<short-slug>/` following `$WT/.agents/skills/pr-reel/SKILL.md` (and `references/{capture,qa-and-gallery,compilation}.md`) plus `~/.agents/skills/device-reel/SKILL.md` (without human confirmation gates).
 
@@ -113,17 +114,17 @@ Save `state.lastSha = NEW_SHA` and `state.updatedAt`, release `$LOCK`, then run 
   - Render native **`1080p60`** (`1920x1080`, `60 fps`, Cycles 24-32 samples + adaptive `0.02` + GPU OIDN). Duration: `6-10 s` for single-beat demos, `11-13 s` for multi-step workflows. No end card on individual PR reels.
   - **Audio (`--audio auto`)**: capture real app/TTS audio (`-16 LUFS`) and/or render UI SFX stems from `${PINE_BRAND_DIR}/sound/pine-sound.mjs` (`<= 850 Hz` LPF, `-22 dBFS` peak; never hand-roll ad-hoc SFX scripts or auto-gaining limiters). Mix as AAC 48 kHz stereo.
 - **Release-locked 3-axis homogeneity**: all reels targeting the same upcoming release share the exact same `direction`, `look`, `palette`, `surface`, `backdrop`, `lighting`, and `camera`:
-  - **Art Direction and Look**: resolve via `$WT/.agents/skills/pr-reel/scripts/resolve-da.mjs` against `@pmndre/brand` (or `${BRAND_REPO}`). Default to canonical `--palette pmndre` and direction `swiss-flat` (looks `slate`, `paper`, `basalt`, `alabaster`). Run `--apply-brief`, `--render-wallpaper` (for desktop shots), and `eval "$(resolve-da.mjs ... --env)"`.
-  - **Studio Lighting (`~/.agents/skills/device-reel/lighting.json`)**: 5 profiles (`layered-gradient-scrim`, `darkfield-rim-hero`, `swiss-industrial-tabletop`, `architectural-chiaroscuro`, `north-window-editorial`), cooldown 2 releases, validated against `look.lighting.allowedProfiles`. Always pass `side=None` and wire screen materials via `configure_screen_material`.
+  - **Art Direction and Look**: resolve via `$WT/.agents/skills/pr-reel/scripts/resolve-da.mjs` against `@pmndre/brand` (or `${BRAND_REPO}`). Default to canonical `--palette pmndre` (exempt from cooldown; opt-in palettes carry a 4-release cooldown) and direction `swiss-flat` (looks `slate`, `paper`, `basalt`, `alabaster`; `look`/`surface`/`backdrop` carry a 3-release cooldown). Run `--apply-brief`, `--render-wallpaper` (for desktop shots; skip on full-screen phone/tablet), and `eval "$(resolve-da.mjs ... --env)"`.
+  - **Studio Lighting (`~/.agents/skills/device-reel/lighting.json`)**: 5 profiles (`layered-gradient-scrim`, `darkfield-rim-hero`, `swiss-industrial-tabletop`, `architectural-chiaroscuro`, `north-window-editorial`), cooldown 2 releases, validated against `look.lighting.allowedProfiles` (dark looks `basalt`/`slate` disallow `swiss-industrial-tabletop`; light looks `alabaster`/`paper` disallow `darkfield-rim-hero`). Always pass `side=None` and wire screen materials via `configure_screen_material`.
   - **Optical Camera (`~/.agents/skills/device-reel/cameras.json`)**: 4 kits (`alexa35-master-macro`, `hasselblad-xcd-120-macro`, `leica-apo-75`, `cooke-s4-vision3`), cooldown 2 releases. Applies optics/film finish without altering `cameraMove`.
 - **Per-reel variety and device-class mix**:
   - Rotate `device`, `brand`, `formFactor`, dark `theme`, and `cameraMove` per reel.
-  - Start every release on **mobile** whenever the PR supports mobile/responsive UI, then balance `mobile -> tablet -> desktop` following `check-variety.mjs`'s `releaseDeviceMix.recommendedNext`.
+  - Start every release on **mobile** whenever the PR supports mobile/responsive UI (start on desktop only if strictly desktop-only, then pick `mobile` for the very next compatible PR), then balance `mobile -> tablet -> desktop` following `check-variety.mjs`'s `releaseDeviceMix.recommendedNext`. Narrow `--surfaces desktop` for desktop-only PRs.
   - **Banned hardware**: never use ultrawide monitors (`samsung-odyssey-oled-g9`, `dell-ultrasharp`) or outdated phones (`google-pixel-7-pro`).
   - **Supported 12-device catalog**: `macbook-pro-16`, `lenovo-thinkpad-t14`, `dell-xps-laptop`, `apple-studio-display`, `apple-pro-display-xdr`, `iphone-17-pro`, `galaxy-s25-ultra`, `google-pixel-9-pro`, `galaxy-z-fold-7`, `galaxy-z-flip-7`, `ipad-pro-13-m4`, `galaxy-tab-s8-ultra`.
   - **Dark-theme priority**: prefer dark themes (`dracula`, `tokyo-night`, `catppuccin-mocha`, `nord`, `gruvbox-dark`, `rose-pine`, `kanagawa`, `one-dark`, `solarized-dark`); use light themes only when showcasing light-mode UI.
-  - **UI-first tight framing**: active feature fills ~75-90% of the frame with 1 bezel edge/corner + a thin sliver (~8-12%) of OS chrome and studio wall anchored in frame. Never pull back to show the full chassis/desk, and never collapse to a frameless 2D crop.
-- **Mandatory gate command** (must exit `0` before capture/render):
+  - **UI-first tight framing**: active feature fills ~75-90% of the frame with 1 bezel edge/corner + a thin sliver (~8-12%) of OS chrome and studio wall anchored in frame (reject in Vision QA if hardware + studio exceeds ~25-30%; never fail a tight shot just because only one corner/edge of the bezel is visible). Never pull back to show the full chassis/desk, and never collapse to a frameless 2D crop.
+- **Mandatory gate command** (must exit `0` before capture/render; pass `--surfaces desktop` when strictly desktop-only):
   ```bash
   node "$WT/.agents/skills/pr-reel/scripts/check-variety.mjs" \
     --history "$PERF_DB" \
@@ -133,12 +134,12 @@ Save `state.lastSha = NEW_SHA` and `state.updatedAt`, release `$LOCK`, then run 
   node "$WT/.agents/skills/pr-reel/scripts/check-variety.mjs" \
     --history "$PERF_DB" \
     --history "$STATE" \
-    --release <targetRelease> --surfaces mobile,tablet,desktop --candidate '<json>'
+    --release <targetRelease> --surfaces <mobile,tablet,desktop|desktop> --candidate '<json>'
   ```
 
 ### 3.2 Capture and lived-in workstation staging
 
-- Adapt `$WT/.agents/skills/pr-reel/templates/capture.ts` against a throwaway daemon home + mock backend with realistic projects, groups, and formatted replies (never stub replies).
+- Adapt `$WT/.agents/skills/pr-reel/templates/capture.ts` against a throwaway daemon home + mock backend with realistic projects, groups, and formatted replies (never stub replies). For `src/tui/`, use headless/offscreen capture without stealing focus.
 - **Logical resolutions**:
   - `apple-studio-display`: `1920x1080` to `2560x1440` @2x; `apple-pro-display-xdr`: `2560x1440` @2x
   - `macbook-pro-16`: `1512x982` to `1728x1117` @2x; `dell-xps-laptop` / `lenovo-thinkpad-t14`: `1440-1536x900-960` @2x
@@ -149,30 +150,31 @@ Save `state.lastSha = NEW_SHA` and `state.updatedAt`, release `$LOCK`, then run 
   - Mobile/tablet: real headless iOS/iPadOS Simulator (`xcrun simctl`) or Android Emulator (`-s ${ANDROID_SERIAL}`, `-gpu host`) on the latest stable OS runtime (see `TOOLS.md`). Never fake native mobile prompts/sheets in HTML/SVG.
   - Non-macOS desktop (Windows/Linux): use authentic OS reference assets/bars rather than dropping chrome.
   - Privacy: never capture owner personal chats, browser tabs, emails, accounts, or notifications. Isolated browser profiles only; pull latest video metadata via `yt-dlp` when showing a public YouTube channel.
-- **Deterministic 60 fps animation capture**: when using CDP `Page.captureScreenshot`, pause the timeline (`Animation.setPlaybackRate({ playbackRate: 0 })`) after load, advance time-based animations (`if (a.timeline !== document.timeline) continue` to skip scroll/view timelines) by `1000 / FPS` ms per frame, await `requestAnimationFrame`, and assert intermediate transition frames exist.
-- **Anti-leak check before Shot 1**: dismiss startup modals (`[data-dialog="notice"]`), open a seeded non-main conversation, and assert zero welcome/notice overlays and zero `/private/var/folders`, `/tmp/pine-reel-home`, or onboarding placeholder leaks. End `capture.ts` with `process.exit(0)`.
+- **Deterministic 60 fps animation capture**: when using CDP `Page.captureScreenshot`, call `Animation.enable` and pause the timeline (`Animation.setPlaybackRate({ playbackRate: 0 })`) after load, advance time-based animations (`document.getAnimations({ subtree: true })`; skip scroll/view timelines via `if (a.timeline !== document.timeline) continue`, and call `a.finish()` at `endTime`) by `1000 / FPS` ms per frame, await `requestAnimationFrame`, and assert intermediate transition frames exist. Propagate `--fps 60` consistently across `brief.json`, `cuts.json`, `scene.render.fps = 60`, and `scripts/social-post.mjs`.
+- **Anti-leak check before Shot 1**: dismiss startup modals (`[data-dialog="notice"]`, `[data-action="later"]`), open a seeded non-main conversation, and assert zero `[data-item="welcome"]`/notice overlays and zero `/private/var/folders`, `pine-reel-home-`, or `"Everything lives in"` onboarding placeholder leaks across `document.body.innerText` and `<input>`/`<textarea>` values and placeholders. End `capture.ts` with `process.exit(0)`.
 
 ### 3.3 Blender 5.2 calibration and two-stage QA gate
 
 - **Shaders and color management**:
   - Set `scene.view_settings.look = "AgX - Medium High Contrast"` (or `"AgX - High Contrast"` / `"AgX - Punchy"`). Never use `"AgX - Medium Contrast"` (removed in Blender 5.2).
-  - Screen `Principled BSDF`: pure black `Base Color = (0,0,0,1)`, `Roughness ~0.14-0.22`, `Specular IOR Level ~0.04-0.06`, `Coat Weight <= 0.04`. Emission `1.0-1.05` (dark themes) or `0.78-0.86` with `exposure <= 0` (light themes), wired via `reel.lighting.configure_screen_material`.
-  - Apply `apply_camera_profile(...)` from `~/.agents/skills/device-reel/reel.camera.py` and assemble with `~/.local/bin/reel-assemble --camera <slug>`.
+  - Screen `Principled BSDF`: pure black `Base Color = (0,0,0,1)` (never connect the screen texture to `Base Color`), `Roughness ~0.14-0.22`, `Specular IOR Level ~0.04-0.06`, `Coat Weight <= 0.04` (`Coat IOR 1.35`). Emission `1.0-1.05` (dark themes) or `0.78-0.86` with `exposure` in `-0.10..-0.02` (light themes), wired via `reel.lighting.configure_screen_material` (`Is Camera Ray` split and `>= 1.15 * cam_emission` glare guard). For EEVEE, set `use_raytracing = False` and `taa_render_samples >= 64`.
+  - Apply `apply_camera_profile(...)` from `~/.agents/skills/device-reel/reel.camera.py` (recalibrate camera distance if lens/sensor changes alter tight macro framing) and assemble with `~/.local/bin/reel-assemble --camera <slug>`.
 - **Quantitative pixel thresholds (both pre-render and post-render)**:
   - Black floor `FULL p1 <= 20`; dark-theme screen `CTR p50 <= 48`.
   - Light-look studio wall (`paper`, `alabaster`): `Y_p50 ~ 145-195` with `>230 <= 2%` whiteout (skip bright-wall range on dark looks `basalt`/`slate`).
+- **ACP native-vision fallback**: whenever `read` on an image returns `[Resource offloaded ...]` on an ACP runner, delegate visual inspection (raw captures, Stage-A stills, Stage-B final frames + `sheet.jpg`) to a native-vision `subagent` (e.g. `anthropic/claude-sonnet-4-6` or `claude-opus-4-6`) so visual QA is never skipped.
 - **Stage A -- Pre-render critique**:
   1. Visually inspect 1-2 raw captured frames (scale, density, unclipped headers/status bars, zero duplicate OS icons, zero leaked temp paths).
   2. In 3D mode, render 1-2 full-res (`1920x1080`) test stills, verify quantitative pixel thresholds and visual inspection, and iterate until clean before rendering full sequences.
 - **Stage B -- Two-tier autonomous render (`preview` -> `max`)**:
   - **Stage B1 -- P1 Fast preview (`quality: "preview"`)**:
-    1. Preserve full `1080p60` capture (`shots/*/edit/`) and `shot.blend`.
+    1. Preserve full `1080p60` capture (`shots/*/edit/`) and `shot.blend` (with `denoising_use_gpu = True`).
     2. Render `1080p30` fast preview via `reel-render-shot --fresh --samples 16 --percent 100 --step 2` under `nice -n 10` (`background: true` + `PINE_PROGRESS`), assemble via `reel-assemble --step 2 --camera <slug>` + `reel-contact-sheet --step 2` + `< 5 MB` `preview.gif`.
-    3. Run full post-render QA (`>= 2` frames + `sheet.jpg` + `ffprobe`), publish immediately to R2 + PR + `01-next.md` (`quality: "preview"`), and remove only draft PNGs (`shots/*/graded`, `shots/*/raw`, `sequence`, `test-stills`) while keeping `edit`, `shot.blend`, `cuts.json`, `brief.json`, `audio`, and `assets` ready for P2. *(2D `--stage edit` reels render directly at `1080p60` and mark `quality: "max"` immediately.)*
+    3. Run full post-render QA (`>= 2` frames + `sheet.jpg` + `ffprobe`: `MP4 >= 150 KB`, `preview.gif < 5 MB`, `30 fps`, genuine motion and audio sync), publish immediately to R2 + PR + `01-next.md` (`quality: "preview"`, `Output` cell labeled `preview`; never wait for owner feedback), and remove only draft PNGs (`shots/*/graded`, `shots/*/raw`, `sequence`, `test-stills`) while keeping `edit`, `shot.blend`, `cuts.json`, `brief.json`, `audio`, and `assets` ready for P2. *(2D `--stage edit` reels render directly at `1080p60` and mark `quality: "max"` immediately.)*
   - **Stage B2 -- P2 Idle `1080p60` max upgrade (`quality: "max"`, preemptible)**:
     1. Optional remote render peer: check `pine_list(what: ["peers"])` for an online idle `reel-render@<peer>` node (`${PINE_WORKSPACE}/remote-render.lock` absent or stale `> 90 min`). Delegate to `reel-render@<peer>` only when a remote render-packing helper is configured in your environment (verify SHA-256 + `ffprobe` on completion and clean temporary R2 job objects); otherwise render locally.
-    2. Local fallback: record `$UPGRADE_LOCK` with worker PGID and run `reel-render-shot --samples 32 --percent 100` (omit `--fresh` to resume frame-by-frame if preempted by P1; on `SIGTERM`/exit `143`, keep rendered PNGs, remove `$UPGRADE_LOCK`, and reply `NO_REPLY`).
-    3. Assemble `1080p60` MP4 (`hevc`, `yuv420p10le`, `bt709`), regenerate `preview.gif`, `poster.png`, `sheet.jpg`, verify QA + `ffprobe`, upload to R2, update PR `<!-- pr-reel -->` and `01-next.md` in place, mark `quality: "max"`, and clear locks.
+    2. Local fallback: record `$UPGRADE_LOCK` with worker PGID and run `reel-render-shot --samples 32 --percent 100` under `nice -n 10` with `background: true` + `PINE_PROGRESS` (omit `--fresh` to resume frame-by-frame if preempted by P1 — only pass `--fresh` if an existing `shots/<name>/graded/0001.png` has width `< 1920`; on `SIGTERM`/exit `143`, do NOT mark the PR failed: keep rendered PNGs, remove `$UPGRADE_LOCK`, and reply `NO_REPLY`).
+    3. Assemble `1080p60` MP4 (`hevc`, `yuv420p10le`, `bt709`), regenerate `preview.gif`, `poster.png`, `sheet.jpg`, verify QA (`>= 2` full-res `1920x1080` frames extracted via `ffmpeg -fps_mode vfr`, `MP4 >= 300 KB`, `preview.gif < 5 MB`, genuine intermediate motion), upload to R2, update PR `<!-- pr-reel -->` and `01-next.md` in place (`Output` -> `1920x1080 · 60 fps`, without adding a fake critique entry), mark `quality: "max"`, and clear locks.
   - **Rejection rules**: always perform real visual inspection (never pass on `ffprobe` stats alone). Reject glare/milky veil, whiteout wall, lifted blacks, leaked temp paths, clipped/mirrored text, duplicate OS icons, empty states, or fake cartoon OS chrome. Fall back to 2D (`--stage edit`) if 3D fails unrecoverably; if completely unrecoverable, do not edit the PR and record `status: "failed"`.
 
 ### 3.4 Media upload, PR edit, and gallery Gist publication
@@ -184,41 +186,42 @@ Save `state.lastSha = NEW_SHA` and `state.updatedAt`, release `$LOCK`, then run 
      --files "<slug>.mp4,preview.gif,poster.png,sheet.jpg"
    ```
    Assert every returned URL starts with `https://`.
-2. Update PR `<N>` via `gh pr edit <N> -R ${GITHUB_REPO} --body-file <tmp>` (or `gh api --method PATCH repos/${GITHUB_REPO}/pulls/<N>`), preserving all existing body content and inserting under `## Evidence`:
+2. Update PR `<N>` via `gh pr edit <N> -R ${GITHUB_REPO} --body-file <tmp>` (or `gh api --method PATCH repos/${GITHUB_REPO}/pulls/<N>`), preserving all existing body content and inserting under `## Evidence` (or appending the block if `## Evidence` is absent):
    ```markdown
    <!-- pr-reel -->
-   [![<short English description> -- click to watch HD MP4](<gif-url>)](<mp4-url>)
+   [![<short English description> — click to watch HD MP4](<gif-url>)](<mp4-url>)
    <!-- /pr-reel -->
    ```
 3. **Post-publish smoke check**: assert zero `undefined` URLs in PR body and `01-next.md`, and verify the Camo-proxied GIF returns HTTP 200 (`content-type: image/gif`).
-4. Update `01-next.md` and `00-README.md` in `$GALLERY_GIST_ID` atomically via `gallery-gist.mjs set-next-count --gallery-gist "${GALLERY_GIST_ID}" --next-file /tmp/01-next.md`:
-   - Linked heading: `## [PR #<N>](https://github.com/${GITHUB_REPO}/pull/<N>) -- <title>`
+4. Update `01-next.md` and `00-README.md` in `$GALLERY_GIST_ID` atomically via `gallery-gist.mjs set-next-count --gallery-gist "${GALLERY_GIST_ID}" --next-file /tmp/01-next.md` (or `gallery-gist.mjs publish-release --gallery-gist "${GALLERY_GIST_ID}" --tag <tag> --file /tmp/<tag>.md --state "$SOCIAL_STATE"` for shipped-release backfills):
+   - Reverse-chronological order with GFM `- [ ]` task-list TOC
+   - Linked heading using em-dash: `## [PR #<N>](https://github.com/${GITHUB_REPO}/pull/<N>) — <title>`
    - Clickable GIF -> HD MP4 embed immediately under the heading
-   - Blockquote X draft (`-- X draft`, or social links once published)
+   - Blockquote X draft (`— X draft`; on re-renders, always preserve existing published X/LinkedIn social links)
    - Compact 2-column parameter table and verbatim `command` returned by `check-variety.mjs --pr <N> --candidate '<json>'`
    - Append-only `<details>` version/review history only when `>= 2` published versions or notable QA round-trips occurred.
 
 ### 3.5 Release changelog backfill (no early social trigger)
 
-- Run `git fetch origin --tags` and check if any stable tag `vX.Y.Z` already contains PR `<N>`'s merge commit.
-- If that GitHub Release exists and lacks `pull/<N>` before `## What's Changed`, regenerate the prefix via `scripts/changelog.mjs` and `PATCH` the release body with `gh api` (never delete/recreate a published release). On persistent outage, queue `{ pr: N, tag }` in `state.pendingReleaseBackfills`.
+- Run `git fetch origin --tags` and find the **earliest** stable tag `vX.Y.Z` (`git tag --contains <mergeCommit> 'v*' --sort=v:refname`, excluding `-next.*`) containing PR `<N>`'s merge commit.
+- If that GitHub Release exists and lacks `pull/<N>` before `## What's Changed`, regenerate the prefix via `scripts/changelog.mjs` (preserving any TestFlight line and everything from `## What's Changed` onward) and `PATCH` the release body with `gh api` (with retry backoff `0, 5, 15, 30, 60, 120s`; never delete/recreate a published release). On persistent outage, queue `{ pr: N, tag }` in `state.pendingReleaseBackfills`.
 - Do NOT trigger `$SOCIAL_RUNBOOK` here; defer to Step 4.2 after state persistence, board settlement, and lock release.
 
 ### 3.6 Cleanup and state persistence
 
 - **After P1 (`preview`)**: delete draft `shots/*/graded`, `shots/*/raw`, `sequence`, `test-stills`; keep `shots/*/edit`, `shots/*/shot.blend`, `cuts.json`, `brief.json`, `audio`, `assets`.
-- **After P2 (`max`)**: keep `shots/*/graded/*.png` and scene sources on disk for fast re-encodes; prune published releases older than 2 days (or immediately if free space `< 50 GiB`) via `node "$WT/.agents/skills/pr-reel/scripts/prune-reel-frames.mjs" --reel-root "$WT/reel" --pr-state "$STATE" --social-state "$SOCIAL_STATE" --retention-days 2 --min-free-gb 50`.
-- Persist full creative parameters (`direction`, `look`, `lighting`, `camera`, `palette`, `quality`, `cardTitle <= 32 chars`, `cardSubtitle <= 55 chars`, `files`, `release`, URLs, `reconciledThroughSha`) into `$STATE`, `$PERF_DB`, and `$LOG`.
+- **After P2 (`max`)**: delete throwaway `test-stills`, `sequence`, and `shots/*/raw`; keep `shots/*/graded/*.png` and scene sources on disk for fast re-encodes; prune published releases older than 2 days (or immediately if free space `< 50 GiB`) via `node "$WT/.agents/skills/pr-reel/scripts/prune-reel-frames.mjs" --reel-root "$WT/reel" --pr-state "$STATE" --social-state "$SOCIAL_STATE" --retention-days 2 --min-free-gb 50`.
+- Persist full creative parameters (`direction`, `look`, `lighting`, `camera`, `palette`, `quality`, `cardTitle <= 32 chars`, `cardSubtitle <= 55 chars`, `files`, `combinedPrs`, `release`, URLs, `reconciledThroughSha`) into `$STATE` (capping `recentStyles` to the last 10 and updating entries in place on upgrade/refilm), `$PERF_DB`, and `$LOG`.
 
 ## Step 4 -- Finish, release trigger, priority chain, and reply
 
-1. Persist `$STATE` (`processedPrs[N]` and `lastSha = commitSha`), settle board `$BOARD` with `board_done`, and remove `$LOCK` if owned by `reel-pr-<N>`.
-2. **Release completion trigger (hard gate)**: fetch tags and inspect unposted stable releases (`gh release list -R ${GITHUB_REPO} --exclude-drafts --exclude-pre-releases --limit 3` union `$SOCIAL_STATE.pendingReleases`). Only when all 5 hard-gate conditions from `$SOCIAL_RUNBOOK` pass (`lastSha` covers `<tag>`, locks clear, no `reel-pr-*` working for `<tag>`, board clear for `<tag>`, all `done` reels in `<tag>` at `quality === "max"`), delegate social publication once to `main` via `ask_conversation(name: "main", wait: false, ...)`.
-3. **Post-render priority chain** (mandatory after every run, including manual refilms):
-   - **P1**: if `origin/${WATCH_BRANCH}` moved past `state.lastSha` or queued tasks remain, schedule 1-shot `pr-reels-catchup` (`in: "15s"`).
-   - **P2a (`compile-preview`)**: assemble fast `1080p30` rolling preview via `preview-next-compilation.mjs --allow-preview --social-state "$SOCIAL_STATE"`, upload to R2, upsert `<!-- next-compilation-preview -->` in `01-next.md`, and schedule `pr-reels-catchup` (`in: "15s"`).
+1. Persist `$STATE` (`processedPrs[N]` and `lastSha = commitSha`), settle board `$BOARD` with `board_done` (re-call `board_claim` first only if resuming after a daemon restart/interruption), and remove `$LOCK` if owned by `reel-pr-<N>`.
+2. **Release completion trigger (hard gate)**: run `git fetch origin --tags` and inspect unposted stable releases (`gh release list -R ${GITHUB_REPO} --exclude-drafts --exclude-pre-releases --limit 3 --json tagName,isPrerelease,isDraft,publishedAt` union `$SOCIAL_STATE.pendingReleases`), plus any already-published `<tag>` where Step 3.5 just backfilled a manually added/re-rendered reel. Only when all 5 hard-gate conditions from `$SOCIAL_RUNBOOK` pass (`lastSha` covers `<tag>` via `compare` or `git merge-base --is-ancestor`, locks clear, no other `reel-pr-*` working for `<tag>` excluding this finishing turn, board clear for `<tag>`, all `done` reels in `<tag>` at `quality === "max"` with legacy entries without `quality` counting as `"max"`), trigger `$SOCIAL_RUNBOOK` once (execute directly if already in `main`, otherwise delegate via `ask_conversation(name: "main", wait: false, ...)`).
+3. **Post-render priority chain** (mandatory after every run, including manual refilms; never chain `start_conversation` recursively to avoid `maxDelegationDepth`, and never treat `SIGTERM`/exit `143` preemption as a PR failure):
+   - **P1**: check `pine_list(what: ["conversations"])` for another `reel-pr-*` working; if `origin/${WATCH_BRANCH}` moved past `state.lastSha` or queued tasks remain, schedule 1-shot `pr-reels-catchup` (`in: "15s"`).
+   - **P2a (`compile-preview`)**: from `reel-pr-<N>`, schedule `pr-reels-catchup` (`in: "15s"`) so P1 preview delivers immediately while `main` compiles the fast `1080p30` rolling preview via `preview-next-compilation.mjs --allow-preview --social-state "$SOCIAL_STATE"` (`nice -n 10`), uploads to R2 (`compilations/next`), upserts `<!-- next-compilation-preview -->` in `01-next.md`, and schedules `pr-reels-catchup` (`in: "15s"`).
    - **P2b (`upgrade-max`)**: schedule `pr-reels-catchup` (`in: "15s"`) to launch the next preemptible `1080p60` upgrade.
-   - **P3 (`compile-final`)**: when idle, all unreleased reels are `max`, and no release trigger fired, compile `1080p60` `next-compilation.mp4` (`--social-state "$SOCIAL_STATE"`), upload to R2, and upsert `01-next.md` (never post rolling previews to X/LinkedIn/YouTube).
+   - **P3 (`compile-final`)**: when idle, all unreleased reels are `max`, and no release trigger fired, compile `1080p60` `next-compilation.mp4` (`--social-state "$SOCIAL_STATE"`), and on exit `0` with `compiled: true`, upload to R2 and upsert `01-next.md` (never post rolling previews to X/LinkedIn/YouTube).
 4. **Notification discipline**:
    - Reply `NO_REPLY` if nothing was generated and zero failures occurred, OR if this run was an autonomous P2 max upgrade (with or without P3 refresh) with zero failures.
    - Otherwise (P1 preview ready, explicit owner request, or failure): copy preview MP4 and `sheet.jpg` into `$PREVIEW_DIR/pr-<N>/` and reply concisely (zero emoji) with PR link, quality tier, style, media links, embedded MP4 + contact sheet, 1-sentence English X draft, and 3D model credits (or exact blocker on failure).
