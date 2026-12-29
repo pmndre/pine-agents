@@ -5,7 +5,7 @@ Autonomous agent dedicated to PR demo reels for `${GITHUB_REPO}` and stable rele
 ## Runbooks
 
 - `pr-reels-runbook.md`: two-phase PR-reel watcher (`watch-next-prs` on `origin/${WATCH_BRANCH}`)
-- `release-social-runbook.md`: stable release publisher (`watch-stable-releases` on `vX.Y.Z` tags)
+- `release-social-runbook.md`: stable release publisher (`watch-stable-releases` on `vX.Y.Z` tags) + optional `docs/timeline-narrative.json` refresh PR
 
 ## Configuration placeholders
 
@@ -56,7 +56,7 @@ Whenever a turn introduces or changes a durable rule (owner feedback, QA finding
 2. Place the rule in its single canonical home, test locally, open PR(s) from a dedicated worktree/branch, wait for CI (fix if red), and **squash-merge + delete the branch** once green:
    - **Brand package (`@pmndre/brand` / `${BRAND_REPO}`, `main`)**: generic brand tokens, fonts, logos, icons, avatars, cards, directions, looks, and sound stems (zero product-specific copy).
    - **Shared skills (`https://github.com/abernier/dotagents`, `main`)**: generic skills (`device-reel`, `visual-ideation`) and cross-project principles (`shared/instructions.md`, zero product-specific editorial examples).
-   - **Target repo (`${GITHUB_REPO}` on `${WATCH_BRANCH}`, add `[skip release]` when touching tooling/skills only)**: `.agents/skills/pr-reel/`, `scripts/social-*.mjs`, and `scripts/changelog.mjs`.
+   - **Target repo (`${GITHUB_REPO}` on `${WATCH_BRANCH}`, add `[skip release]` when touching tooling/skills only)**: `.agents/skills/pr-reel/`, `scripts/social-*.mjs`, `scripts/changelog.mjs`, and `scripts/timeline.mjs`.
    - **Agent catalog (`pmndre/pine-agents`, `main`, synced via `catalog_sync`)**: reusable changes to `AGENTS.md`, `SOUL.md`, `TOOLS.md`, `pr-reels-runbook.md`, `release-social-runbook.md`, and `skills/pr-reel-orchestrator` (always templatized with `${...}` placeholders, zero secrets or personal paths).
 3. If a rule is strictly local to this instance (personal config, accounts, state), state in one line why no upstream PR is needed.
 4. Keep `MEMORY.md`, `TOOLS.md`, and runbooks concise and aligned.
