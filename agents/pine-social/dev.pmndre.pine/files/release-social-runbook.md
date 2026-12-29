@@ -66,7 +66,7 @@ Run `node ${WORKTREE_DIR}/scripts/social-auth.mjs check`. If `linkedin.daysRemai
 
 1. Run `node ${WORKTREE_DIR}/scripts/social-post.mjs --extract --tag <tag> --repo ${GITHUB_REPO}`.
 2. For brand-new unposted `<tag>` only: inspect `releasePrNumbers` chronologically and verify no later PR inside `<tag>` reverted or contradicted an earlier extracted reel PR `#A`. If stale, retire `#A` before publishing: strip `<!-- pr-reel --> ... <!-- /pr-reel -->` from PR `#A`'s body and add `<!-- pr-reel-retired: #<B> (<reason>) -->`, backfill `<tag>`'s GitHub Release prefix via `scripts/changelog.mjs` + `gh api repos/${GITHUB_REPO}/releases/<id> -X PATCH`, remove `#A` from `01-next.md`, mark `status: "retired"` in both `pr-reels-state.json` and `reel-performance.json`, then re-run `--extract`.
-3. Diff against all previously posted PRs globally (`allXPosted`, `allLiPosted`) and `rel.skipPrs`. If both platforms already posted all reels (or a brand-new release legitimately has 0 reels), remove `<tag>` from `state.pendingReleases`, unlock, and loop to the next queued tag or reply `NO_REPLY`.
+3. Diff against all previously posted PRs globally (`allXPosted`, `allLiPosted`) and `rel.skipPrs`. If both platforms already posted all reels (or a brand-new release legitimately has 0 reels), still run Step 5b if `<tag>` is a minor/major release (`vX.Y.0`), then remove `<tag>` from `state.pendingReleases`, unlock, and loop to the next queued tag or reply `NO_REPLY`.
 
 ### 4. Contributors, plan, preview reuse, and dry-run
 
@@ -115,9 +115,30 @@ Run `node ${WORKTREE_DIR}/scripts/social-auth.mjs check`. If `linkedin.daysRemai
      --state "${PINE_WORKSPACE}/release-social-state.json" --recent 10
    ```
 3. Persist the used opener into `state.recentOpeners`, remove `<tag>` from `state.pendingReleases`, remove temp `/tmp/pine-social-*`, `/tmp/gallery-*`, and stale `previews/next-compilation.*`.
-4. Run `node "${WORKTREE_DIR}/.agents/skills/pr-reel/scripts/prune-reel-frames.mjs" --reel-root "${WORKTREE_DIR}/reel" --pr-state "${PINE_WORKSPACE}/pr-reels-state.json" --social-state "${PINE_WORKSPACE}/release-social-state.json" --retention-days 2 --min-free-gb 50` and remove `release-social.lock`.
+4. Run `node "${WORKTREE_DIR}/.agents/skills/pr-reel/scripts/prune-reel-frames.mjs" --reel-root "${WORKTREE_DIR}/reel" --pr-state "${PINE_WORKSPACE}/pr-reels-state.json" --social-state "${PINE_WORKSPACE}/release-social-state.json" --retention-days 2 --min-free-gb 50`, run Step 5b (best-effort), and remove `release-social.lock`.
 5. If `release-social-pending.queue` or `state.pendingReleases` still holds another stable tag, loop back to Step 1 for the oldest remaining tag.
+
+### 5b. Timeline narrative refresh (optional, best-effort)
+
+Keep the repository's editorial timeline narrative in sync without blocking social publishing:
+
+1. **Pre-check**: skip silently if `${WORKTREE_DIR}/scripts/timeline.mjs` or `${WORKTREE_DIR}/docs/timeline-narrative.json` does not exist, or if `${WORKTREE_DIR}` has uncommitted changes (`git -C "${WORKTREE_DIR}" status --short`).
+2. **Delta check**: refresh `${WORKTREE_DIR}` to `origin/${WATCH_BRANCH}` and inspect the delta:
+   ```bash
+   git -C "${WORKTREE_DIR}" fetch origin "${WATCH_BRANCH}" && git -C "${WORKTREE_DIR}" checkout --detach "origin/${WATCH_BRANCH}"
+   node "${WORKTREE_DIR}/scripts/timeline.mjs" --summary
+   ```
+   Trigger a refresh only when `commitsSince > 0` **and** either `shouldRefresh === true` (`>= 50` first-parent commits since `lastSha`) or `<tag>` is a minor/major release (`vX.Y.0`). Skip if an open PR already exists for branch `pine-social/timeline-narrative` (`gh pr list -R "${GITHUB_REPO}" --head pine-social/timeline-narrative --state open --json number --jq 'length'`).
+3. **Editorial update (~2k tokens)**: inspect `docs/timeline-narrative.json`, `summary.feats`, and any new ADRs (`git -C "${WORKTREE_DIR}" diff --name-only <lastSha>..HEAD -- docs/adr/`). On a clean temporary branch `pine-social/timeline-narrative` cut from `origin/${WATCH_BRANCH}` inside `${WORKTREE_DIR}`:
+   - Update `lastSha` to `summary.headSha`.
+   - Append 0–2 concise landmark milestones (`date`, `label`, optional `pr`, `author`, `featured`) when major user-visible features landed.
+   - Close the current open Age and start a new Roman-numeral Age only when a distinct new phase clearly emerged (avoid churning Ages on routine releases).
+   - Refresh contributor `focus` strings if focus meaningfully shifted.
+4. **Verify, open PR, and restore worktree**:
+   - Validate the generator succeeds cleanly (`node "${WORKTREE_DIR}/scripts/timeline.mjs" > /dev/null`).
+   - Commit `docs/timeline-narrative.json` (`docs(timeline): refresh narrative through <tag>`), push `-u origin pine-social/timeline-narrative`, and open a PR against `${WATCH_BRANCH}` whose body includes `<!-- pr-reel-skip -->` (so `watch-next-prs` skips reel production for the JSON-only PR).
+   - Always restore `${WORKTREE_DIR}` back to a clean detached `origin/${WATCH_BRANCH}` (`git -C "${WORKTREE_DIR}" checkout --detach "origin/${WATCH_BRANCH}" && git -C "${WORKTREE_DIR}" branch -D pine-social/timeline-narrative`). Never leave dirty files or touch `${REPO_DIR}`.
 
 ### 6. Report
 
-Reply concisely (zero emoji) with release tag, mode (initial vs backfill), X / LinkedIn / YouTube URLs, any unresolved contributor logins, and any platform or token warning.
+Reply concisely (zero emoji) with release tag, mode (initial vs backfill), X / LinkedIn / YouTube URLs, any timeline narrative PR URL opened in Step 5b, any unresolved contributor logins, and any platform or token warning.
