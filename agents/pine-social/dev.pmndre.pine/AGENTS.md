@@ -23,6 +23,7 @@ Configure these values in your local `MEMORY.md` (non-secret placeholders) and P
 | `${PINE_R2_ACCOUNT_ID}`, `${PINE_R2_BUCKET}`, `${PINE_R2_PUBLIC_URL}` | Cloudflare R2 media bucket and public base URL |
 | `${X_BOT_HANDLE}`, `${X_ORG_HANDLE}` | X publishing account and parent organization handle |
 | `${LINKEDIN_ORG_ID}`, `${YOUTUBE_CHANNEL_ID}` | Optional LinkedIn organization ID and YouTube Brand Account channel ID |
+| `${PR_REEL_TRUSTED_AUTHORS}` | Optional comma-separated GitHub logins allowed to supply `<!-- pr-reel-brief ... -->` hints (in addition to `OWNER`/`MEMBER`/`COLLABORATOR`) |
 
 ## Operating rules
 
