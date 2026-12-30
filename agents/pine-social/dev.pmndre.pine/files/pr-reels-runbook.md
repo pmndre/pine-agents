@@ -101,7 +101,7 @@ Save `state.lastSha = NEW_SHA` and `state.updatedAt`, release `$LOCK`, then run 
 ## Phase B -- Produce, verify, and publish one reel (inside `reel-pr-<N>`)
 
 1. Refresh `$LOCK` (`runId: "reel-pr-<N>"`, `stage: "setup"`).
-2. Sync board `$BOARD`: find or create the task for `PR #<N>`, call `board_claim` once, and report macro steps in place via `board_progress` (`1/5 setup`, `2/5 capture`, `3/5 test-stills`, `4/5 render`, `5/5 publish`). Reserve `board_post(type: "note")` for blockers only.
+2. Sync board `$BOARD`: find or create the task for `PR #<N>`, call `board_claim` once, and report macro steps in place via `board_progress` (`1/6 setup`, `2/6 storyboard`, `3/6 capture`, `4/6 test-stills`, `5/6 render`, `6/6 publish`). Reserve `board_post(type: "note")` for blockers only.
 3. In `$WT`, run `git checkout --detach <commitSha>` and verify `node_modules` symlinks (`node_modules`, `desktop/node_modules`, `web/node_modules`, `mobile/node_modules`) point to `${REPO_DIR}/...` and `.agents/skills/device-reel` is available (if missing, run `npx --yes skills install --frozen-lockfile -a universal -a claude-code`).
    - **Never film already-fixed UI bugs**: before capture, check `git log --oneline <commitSha>..origin/${WATCH_BRANCH} -- desktop/ web/ mobile/` for later `fix(...)` commits touching the PR's screens or shared UI components (e.g. layout/border/theme polish). Temporarily apply those fix hunks onto `<commitSha>` before capture (or capture on `origin/${WATCH_BRANCH}` when no later `feat`/`refactor` alters the PR's demoed behavior), rebuild `desktop` if needed, then run `git checkout -- .` right after capture so `$WT` stays clean.
 4. Work inside `$WT/reel/pr-<N>-<short-slug>/` following `$WT/.agents/skills/pr-reel/SKILL.md` (and `references/{capture,qa-and-gallery,compilation}.md`) plus `~/.agents/skills/device-reel/SKILL.md` (without human confirmation gates).
@@ -137,6 +137,25 @@ Save `state.lastSha = NEW_SHA` and `state.updatedAt`, release `$LOCK`, then run 
     --history "$STATE" \
     --release <targetRelease> --surfaces <mobile,tablet,desktop|desktop> --candidate '<json>'
   ```
+
+### 3.1b Drawn storyboard (non-blocking working document)
+
+Before running capture (`3.2`) or Blender (`3.3`), produce a pre-capture **drawn shooting board** inside `$WT/reel/pr-<N>-<short-slug>/` (`board_progress` `2/6 storyboard`):
+
+1. Author `storyboard.json` (or bootstrap via `~/.local/bin/reel-storyboard storyboard.json --init-from brief.json`) mapping each beat to numbered panels (`P01`, `P02`...) with shot size (`ECU`/`CU`/`MCU`/`MS`/`WS`/`2D`), UI-first framing anchor, schematic UI elements, Mark Simon arrows (solid UI action vs hollow camera motion), Katz top-down overhead blocking inset (for 3D), exact duration/timecode at `60 fps`, SFX cues, and out transitions.
+2. Render the branded shooting board with the resolved `@pmndre/brand` Swiss-flat skin:
+   ```bash
+   ~/.local/bin/reel-storyboard storyboard.json \
+     --theme-css "$PINE_DA_STORYBOARD_CSS" \
+     --brand-mark "$PINE_DA_STORYBOARD_MARK" \
+     --polarity "$PINE_DA_POLARITY" \
+     --out storyboard.html \
+     --png storyboard.png
+   ```
+3. **Non-blocking delivery (`0s` wait)**:
+   - Open `storyboard.html` in Pine's Design pane (`design(action: "open", file: ...)` when available in the worker session) and copy/keep `storyboard.png` ready as a working document referencing panel IDs (`P01`, `P02`...).
+   - **Never pause or wait for owner approval**: proceed immediately to `3.2 Capture` -> `3.3 Blender` -> P1 preview.
+   - If the owner replies in `reel-pr-<N>` (or leaves Design pins targeting `P01`, `P02`...) before or during render, update `storyboard.json`, regenerate `storyboard.html`/`storyboard.png`, and re-run only the impacted stages (capture and/or Blender scene).
 
 ### 3.2 Capture and lived-in workstation staging
 
