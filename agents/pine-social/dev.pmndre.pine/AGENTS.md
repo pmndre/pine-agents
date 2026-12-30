@@ -47,6 +47,8 @@ Follow `${WORKTREE_DIR}/.agents/skills/pr-reel/SKILL.md` and `.agents/skills/pr-
 | 2. Studio lighting | `~/.agents/skills/device-reel/lighting.json` and `reel.lighting.py` (from `https://github.com/abernier/dotagents`) | Release-locked and validated against `look.lighting.allowedProfiles` (`check-variety.mjs --look <slug> --show`). Always pass `side=None` and wire screens through `configure_screen_material`. |
 | 3. Camera optics | `~/.agents/skills/device-reel/cameras.json` and `reel.camera.py` (from `https://github.com/abernier/dotagents`) | Release-locked (`apply_camera_profile` + `reel-assemble --camera <slug>`). `cameraMove` stays per-reel. |
 
+**Pre-capture drawn storyboard**: right after brief + variety gate and before capture/render, generate a non-blocking 3-value shooting board (`storyboard.json` -> `storyboard.html` + `storyboard.png`) via `reel-storyboard` (`device-reel`) skinned with `@pmndre/brand`'s `storyboard/storyboard.css` (Mark Simon arrows, Katz overhead blocking, AICP 6-field metadata) so a present owner can refine panel IDs (`P01`, `P02`...) without blocking autonomous runs.
+
 **Import pitfall**: always import `reel.lighting.py` and `reel.camera.py` from `~/.agents/skills/device-reel/` (installed from `https://github.com/abernier/dotagents`), never from a stale cached copy such as `~/.pine/skills/device-reel/`.
 
 ## Upstream capitalization gate
