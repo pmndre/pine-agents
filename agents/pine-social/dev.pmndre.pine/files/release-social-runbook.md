@@ -54,7 +54,7 @@ Shared compiled video uses `compile-release.mjs` (`plan.compile: { titles: true,
    - **(a)** `pr-reels-state.json.lastSha` covers `<tag>` (`gh api repos/${GITHUB_REPO}/compare/<tag>...<lastSha> --jq '.status'` is `"identical"` or `"ahead"`, or after `git fetch origin --tags`, `git merge-base --is-ancestor <tag> <lastSha>` exits `0`).
    - **(b)** `pr-reels.lock` and `max-upgrade.lock` are absent or hold no PR belonging to `<tag>` (if either lock exists without a `pr` field yet during active triage, treat it as blocking). *(Cancel `next-compilation.lock` via `node "${WORKTREE_DIR}/.agents/skills/pr-reel/scripts/preview-next-compilation.mjs" --cancel --lock "${PINE_WORKSPACE}/next-compilation.lock"` once (a)-(e) pass.)*
    - **(c)** `pine_list(what: ["conversations"])` shows no `reel-pr-<N>` for `<tag>` currently `working now`.
-   - **(d)** `board_read(board: "pr-reels")` has no `[open]` or `[taken]` task for any PR in `<tag>`.
+   - **(d)** Neither `pr-reels` nor `pr-reels-<tag-slug>` (dots replaced by `-`, e.g. `pr-reels-v0-110-0`, if present in `pine_list(what: ["boards"])`) has any `[open]` or `[taken]` task for any PR in `<tag>`.
    - **(e)** Every `done` reel PR in `<tag>` has `quality === "max"` (legacy entries without a `quality` field count as `"max"`; schedule `pr-reels-catchup` in `15s` if any `preview` reel remains and no worker is active).
 4. If any of (a)-(e) fails: record `<tag>` in `state.pendingReleases`, remove `release-social.lock`, and reply `NO_REPLY`.
 
