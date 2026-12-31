@@ -13,7 +13,7 @@ Portable setup and verification guide for running the `pine-social` autonomous P
    - Install Blender 5.2+ (`blender --version`) with Metal GPU OIDN support.
    - Install `ffmpeg` and `ffprobe` with `libx265` (10-bit HEVC) support.
 2. **`device-reel` skill and CLIs**:
-   - Declared and pinned in `skills-lock.json` (`abernier/dotagents`, `shared/skills/device-reel/SKILL.md`). Pine installs it automatically when importing this bundle; outside Pine, run `npx --yes skills install --frozen-lockfile` so `device-reel/` (`lighting.json`, `cameras.json`, `reel.lighting.py`, `reel.camera.py`, `bin/reel-*`) is available.
+   - Declared in `skills-lock.json` (`abernier/dotagents` on `main`, `shared/skills/device-reel/SKILL.md`). Pine installs the latest `main` automatically when importing this bundle (refresh anytime via `--sync-skills`); outside Pine, run `npx --yes skills add abernier/dotagents --skill device-reel` so `device-reel/` (`lighting.json`, `cameras.json`, `reel.lighting.py`, `reel.camera.py`, `bin/reel-*`) is available.
 3. **Brand pack**:
    - Install `@pmndre/brand` (or configure `${BRAND_REPO}` / `${PINE_BRAND_DIR}`) providing art directions, looks, dynamic logos, card templates, and felt UI sound stems.
 4. **Target repository worktree**:
