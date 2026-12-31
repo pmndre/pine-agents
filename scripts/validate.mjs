@@ -20,6 +20,10 @@ const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const MCP_NAME_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const ENV_NAME_RE = /^[A-Z][A-Z0-9_]*$/;
+const GITHUB_REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+const GITLAB_REPO_RE = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+$/;
+const COMMIT_SHA_RE = /^[0-9a-f]{40}$/i;
+const MAX_LOCKED_SKILLS = 32;
 const ENV_REF_RE = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-[^}]*)?\}|(?<!\\)(?<!\$)\$([A-Z_][A-Z0-9_]*)\b/g;
 const BUILTIN_VARS = new Set(["PINE_WORKSPACE", "PINE_HOME", "PINE_ROOT", "PLUGIN_ROOT", "PLUGIN_DATA"]);
 const SENSITIVE_KEY_RE = /(?:TOKEN|SECRET|API_?KEY|PRIVATE_?KEY|PASSWORD|PASSWD|AUTH|CREDENTIAL|BEARER)/i;
@@ -415,6 +419,114 @@ function validateTemplate(templatePath, label, referencedEnv) {
   return raw;
 }
 
+function isPrivateHost(host) {
+  const h = host.replace(/^\[|\]$/g, "").toLowerCase();
+  if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h === "::1" || h === "0.0.0.0") {
+    return true;
+  }
+  const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!m) return false;
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 100 && b >= 64 && b <= 127)
+  );
+}
+
+function validateSkillsLock(lockPath, label) {
+  const raw = readJsonFile(lockPath, label);
+  if (!raw || !isPlainObject(raw)) {
+    fail(`${label}: root must be a JSON object`);
+    return [];
+  }
+  if (typeof raw.version !== "number" || !Number.isInteger(raw.version) || raw.version < 1) {
+    fail(`${label}: "version" must be a positive integer`);
+  }
+  if (!isPlainObject(raw.skills)) {
+    fail(`${label}: "skills" must be an object`);
+    return [];
+  }
+  const entries = Object.entries(raw.skills);
+  if (entries.length > MAX_LOCKED_SKILLS) {
+    fail(`${label}: too many locked skills (${entries.length} > ${MAX_LOCKED_SKILLS})`);
+  }
+  const lockedNames = [];
+  for (const [slug, item] of entries) {
+    if (!NAME_RE.test(slug)) {
+      fail(`${label}: invalid skill name "${slug}"`);
+      continue;
+    }
+    if (!isPlainObject(item)) {
+      fail(`${label}: skills.${slug} must be an object`);
+      continue;
+    }
+    if (typeof item.source !== "string" || !item.source.trim()) {
+      fail(`${label}: skills.${slug}.source must be a non-empty string`);
+      continue;
+    }
+    const source = item.source.trim();
+    if (source.startsWith("-") || /[\s\u0000-\u001f]/.test(source) || source.startsWith("ext::") || source.startsWith("fd::")) {
+      fail(`${label}: unsafe source "${source}" for skill "${slug}"`);
+      continue;
+    }
+    const rawType = typeof item.sourceType === "string" && item.sourceType.trim() ? item.sourceType.trim().toLowerCase() : undefined;
+    if (rawType === "github" || (!rawType && GITHUB_REPO_RE.test(source))) {
+      if (!GITHUB_REPO_RE.test(source) || source.split("/").some((s) => s === "." || s === "..")) {
+        fail(`${label}: skills.${slug}.source "${source}" must be "owner/repo" for github`);
+      }
+    } else if (rawType === "gitlab") {
+      if (!GITLAB_REPO_RE.test(source) || source.split("/").some((s) => s === "." || s === "..")) {
+        fail(`${label}: skills.${slug}.source "${source}" must be "group/repo" for gitlab`);
+      }
+    } else if (rawType === "git" || (!rawType && source.startsWith("https://"))) {
+      let parsed;
+      try {
+        parsed = new URL(source);
+      } catch {
+        parsed = null;
+      }
+      if (!parsed || parsed.protocol !== "https:" || !parsed.hostname) {
+        fail(`${label}: skills.${slug}.source must be a public https:// git URL`);
+      } else if (parsed.username || parsed.password) {
+        fail(`${label}: skills.${slug}.source cannot contain embedded credentials`);
+      } else if (isPrivateHost(parsed.hostname)) {
+        fail(`${label}: skills.${slug}.source cannot target loopback, local, or private hosts`);
+      }
+    } else {
+      fail(`${label}: unsupported sourceType "${rawType ?? "unknown"}" or source "${source}" for skill "${slug}"`);
+    }
+    if (item.skillPath !== undefined) {
+      try {
+        assertRelativePath(item.skillPath, `${label}.skills.${slug}.skillPath`);
+      } catch (err) {
+        fail(err.message);
+      }
+    }
+    if (item.ref !== undefined) {
+      if (typeof item.ref !== "string" || !item.ref.trim() || item.ref.trim().startsWith("-") || /[\s\u0000-\u001f]/.test(item.ref.trim())) {
+        fail(`${label}: invalid ref for skill "${slug}"`);
+      }
+    }
+    if (item.commit !== undefined) {
+      if (typeof item.commit !== "string" || !COMMIT_SHA_RE.test(item.commit.trim())) {
+        fail(`${label}: skills.${slug}.commit must be a 40-char git SHA`);
+      }
+    }
+    if (item.computedHash !== undefined) {
+      if (typeof item.computedHash !== "string" || !item.computedHash.trim() || /[\s\u0000-\u001f]/.test(item.computedHash.trim())) {
+        fail(`${label}: skills.${slug}.computedHash must be a non-empty token`);
+      }
+    }
+    lockedNames.push(slug);
+  }
+  return lockedNames.sort();
+}
+
 function validateBundle(bundleDir, entry) {
   const relDir = path.relative(REPO_ROOT, bundleDir);
   if (!fs.existsSync(bundleDir) || !fs.statSync(bundleDir).isDirectory()) {
@@ -548,10 +660,17 @@ function validateBundle(bundleDir, entry) {
     }
   }
 
+  const lockedSkills = [];
+  const lockPath = path.join(bundleDir, "skills-lock.json");
+  if (fs.existsSync(lockPath)) {
+    lockedSkills.push(...validateSkillsLock(lockPath, `${relDir}/skills-lock.json`));
+  }
+
   return {
     name: manifest.name,
     version: manifest.version,
-    skills,
+    skills: [...new Set([...skills, ...lockedSkills])].sort(),
+    lockedSkills,
     requiredEnv: Array.isArray(template?.requiredEnv) ? template.requiredEnv : [],
   };
 }
@@ -692,8 +811,9 @@ function main() {
   );
   for (const plugin of validatedPlugins) {
     const skillsLabel = plugin.skills.length ? plugin.skills.join(", ") : "none";
+    const lockedLabel = plugin.lockedSkills?.length ? ` [lockedSkills: ${plugin.lockedSkills.join(", ")}]` : "";
     const envLabel = plugin.requiredEnv.length ? plugin.requiredEnv.join(", ") : "none";
-    console.log(`  - ${plugin.name}@${plugin.version} [skills: ${skillsLabel}] [requiredEnv: ${envLabel}]`);
+    console.log(`  - ${plugin.name}@${plugin.version} [skills: ${skillsLabel}]${lockedLabel} [requiredEnv: ${envLabel}]`);
   }
 }
 
