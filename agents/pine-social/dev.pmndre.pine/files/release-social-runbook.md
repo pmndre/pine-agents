@@ -136,9 +136,13 @@ Keep the repository's editorial timeline narrative in sync without blocking soci
    - Refresh contributor `focus` strings if focus meaningfully shifted.
 4. **Verify, open PR, and restore worktree**:
    - Validate the generator succeeds cleanly (`node "${WORKTREE_DIR}/scripts/timeline.mjs" > /dev/null`).
-   - Commit `docs/timeline-narrative.json` (`docs(timeline): refresh narrative through <tag>`), push `-u origin pine-social/timeline-narrative`, and open a PR against `${WATCH_BRANCH}` whose body includes `<!-- pr-reel-skip -->` (so `watch-next-prs` skips reel production for the JSON-only PR).
+   - Commit `docs/timeline-narrative.json` (`docs(timeline): refresh narrative through <tag> [skip release]`), push `-u origin pine-social/timeline-narrative`, and open a PR against `${WATCH_BRANCH}` with title `docs(timeline): refresh narrative through <tag> [skip release]` and body including `<!-- pr-reel-skip -->` (so `watch-next-prs` skips reel production and the JSON-only commit skips preview releases).
    - Always restore `${WORKTREE_DIR}` back to a clean detached `origin/${WATCH_BRANCH}` (`git -C "${WORKTREE_DIR}" checkout --detach "origin/${WATCH_BRANCH}" && git -C "${WORKTREE_DIR}" branch -D pine-social/timeline-narrative`). Never leave dirty files or touch `${REPO_DIR}`.
+5. **Auto-merge PR (best-effort, green CI required)**:
+   - First try GitHub native auto-merge: `gh pr merge <PR_NUM> -R "${GITHUB_REPO}" --auto --squash --delete-branch` (succeeds immediately when `${WATCH_BRANCH}` has required checks and repo auto-merge is enabled).
+   - If `--auto` is rejected (e.g. `${WATCH_BRANCH}` has no branch protection or required checks): release `release-social.lock` first if still held (the worktree is already clean), poll up to 30s for CI checks to register, then watch them (`gh pr checks <PR_NUM> -R "${GITHUB_REPO}" --watch --fail-fast --interval 15`, generous timeout e.g. `900s`).
+   - Only when all checks pass (exit `0`) — or when the repo reports zero CI checks after 30s — run `gh pr merge <PR_NUM> -R "${GITHUB_REPO}" --squash --delete-branch`. If any check fails or merge is blocked (e.g. review required), leave the PR open and report its URL and status in Step 6.
 
 ### 6. Report
 
-Reply concisely (zero emoji) with release tag, mode (initial vs backfill), X / LinkedIn / YouTube URLs, any timeline narrative PR URL opened in Step 5b, any unresolved contributor logins, and any platform or token warning.
+Reply concisely (zero emoji) with release tag, mode (initial vs backfill), X / LinkedIn / YouTube URLs, any timeline narrative PR URL and merge status from Step 5b, any unresolved contributor logins, and any platform or token warning.
