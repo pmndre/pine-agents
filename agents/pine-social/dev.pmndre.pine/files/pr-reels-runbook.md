@@ -155,17 +155,18 @@ Save `state.lastSha = BATCH_END_SHA` and `state.updatedAt`, release `$LOCK`, the
 Before running capture (`3.2`) or Blender (`3.3`), produce a pre-capture **drawn shooting board** inside `$WT/reel/pr-<N>-<short-slug>/` (`board_progress` `2/6 storyboard`):
 
 1. Author `storyboard.json` (or bootstrap via `~/.local/bin/reel-storyboard storyboard.json --init-from brief.json`) mapping each beat to numbered panels (`P01`, `P02`...) with shot size (`ECU`/`CU`/`MCU`/`MS`/`WS`/`2D`), UI-first framing anchor, schematic UI elements, Mark Simon arrows (solid UI action vs hollow camera motion), Katz top-down overhead blocking inset (for 3D), exact duration/timecode at `60 fps`, SFX cues, and out transitions.
-2. Render the branded shooting board with the resolved `@pmndre/brand` Swiss-flat skin:
+2. Render the branded shooting board (full sheet HTML + PNG, plus one standalone HTML artboard per panel `P01.html`, `P02.html`... inside the session's Design workspace) with the resolved `@pmndre/brand` Swiss-flat skin:
    ```bash
    ~/.local/bin/reel-storyboard storyboard.json \
      --theme-css "$PINE_DA_STORYBOARD_CSS" \
      --brand-mark "$PINE_DA_STORYBOARD_MARK" \
      --polarity "$PINE_DA_POLARITY" \
      --out storyboard.html \
-     --png storyboard.png
+     --png storyboard.png \
+     --panels-dir "<session-designs>/pr-<N>-storyboard"
    ```
 3. **Non-blocking delivery (`0s` wait)**:
-   - Open `storyboard.html` in Pine's Design pane (`design(action: "open", workspace: "pr-<N>-storyboard", file: "storyboard.html")` **without `preset`** — never pass `preset: "desktop"`, which forces `1440×900` and clips bottom rows; omitting `preset` honors `<meta name="pine-artboard" content="WxH">` emitted by `reel-storyboard`) and copy/keep `storyboard.png` ready as a working document referencing panel IDs (`P01`, `P02`...).
+   - Open the per-panel artboards side by side in Pine's Design pane (`design(action: "open", workspace: "pr-<N>-storyboard", files: ["P01.html", "P02.html", ...])` **without `preset`** — never pass `preset: "desktop"`, which forces `1440×900` and clips rows; omitting `preset` honors each panel's uniform `<meta name="pine-artboard" content="WxH">` and avoids single-frame height caps) and keep the full-sheet `storyboard.png` ready as a working document referencing panel IDs (`P01`, `P02`...).
    - **Never pause or wait for owner approval**: proceed immediately to `3.2 Capture` -> `3.3 Blender` -> P1 preview.
    - If the owner replies in `reel-pr-<N>` (or leaves Design pins targeting `P01`, `P02`...) before or during render, update `storyboard.json`, regenerate `storyboard.html`/`storyboard.png`, and re-run only the impacted stages (capture and/or Blender scene).
 
