@@ -165,7 +165,7 @@ Before running capture (`3.2`) or Blender (`3.3`), produce a pre-capture **drawn
      --png storyboard.png
    ```
 3. **Non-blocking delivery (`0s` wait)**:
-   - Open `storyboard.html` in Pine's Design pane (`design(action: "open", file: ...)` when available in the worker session) and copy/keep `storyboard.png` ready as a working document referencing panel IDs (`P01`, `P02`...).
+   - Open `storyboard.html` in Pine's Design pane (`design(action: "open", workspace: "pr-<N>-storyboard", file: "storyboard.html")` **without `preset`** — never pass `preset: "desktop"`, which forces `1440×900` and clips bottom rows; omitting `preset` honors `<meta name="pine-artboard" content="WxH">` emitted by `reel-storyboard`) and copy/keep `storyboard.png` ready as a working document referencing panel IDs (`P01`, `P02`...).
    - **Never pause or wait for owner approval**: proceed immediately to `3.2 Capture` -> `3.3 Blender` -> P1 preview.
    - If the owner replies in `reel-pr-<N>` (or leaves Design pins targeting `P01`, `P02`...) before or during render, update `storyboard.json`, regenerate `storyboard.html`/`storyboard.png`, and re-run only the impacted stages (capture and/or Blender scene).
 
